@@ -14,11 +14,12 @@
 //    always  true = always in the Item Shop, in THE VAULT section
 //    exclusive true = never sold; you only get it from a Mist Token
 //    pass    true = never sold; it's a Battle Pass reward (see src/62_pass.js)
+//    codeOnly true = never sold; a creator code unlocks it (see CREATOR_CODES in game-settings.js)
 //
 //  Outfit look:  jacket, pants, gloves, helmet, lens, gaiter, boots = colours
 //    jacketPat / pantsPat / helmetPat (pattern), pat2 / pat3 (pattern colours)
 //    patterns: dots stripes diag zigzag crystal camo icing belly flames
-//              circuit gradient galaxy fur gold iridescent
+//              circuit gradient galaxy fur gold iridescent diamond rainbow prism
 //    glow: true  makes patterns glow · metal: true  shiny jacket
 //    mirror: true  mirrored goggles · helmetMetal: true  shiny helmet
 //    extras: backpack gumdrops beak tail horns marshmallows antenna cape
@@ -32,6 +33,7 @@
 //  Blaster look: style ('pistol' | 'blaster' | 'cannon'), body, accent, glow colours,
 //    bolt (colour of the shots), shot ('bolt' | 'snowball' | 'confetti'),
 //    optional pat (gold galaxy iridescent ...) and metal: true
+//    gun: which gun you START with (see GUNS below). Leave it out for a pistol.
 // ============================================================
 
 // Base prices by rarity. Final price = rarity price x type multiplier, rounded to 50.
@@ -48,6 +50,22 @@ const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT',
 const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5, blaster: 0.8 };
 
 function itemPrice(it) { return Math.round((RARITY[it.rarity].price * TYPE_MULT[it.type]) / 50) * 50; }
+
+// Guns: how each kind of blaster shoots. You start with the gun of your equipped blaster
+// (a pistol unless it's a Battle Pass blaster). Mystery boxes on the mountain hand out
+// the others with limited ammo.
+//   rate = shots per second · damage = hearts per hit in Battle mode (players have 3)
+//   pellets = shots per trigger pull · spread = how wobbly (0 = perfect)
+//   speed = metres per second · life = seconds before a shot fades · ammo from a box
+//   chance = how often a mystery box gives it (bigger = more often)
+const GUNS = {
+  pistol:  { name: 'PISTOL',        rate: 4,   damage: 1,   pellets: 1, spread: 0.012, speed: 150, life: 1.0, ammo: 0,  chance: 0 },
+  rapid:   { name: 'RAPID BLASTER', rate: 10,  damage: 0.5, pellets: 1, spread: 0.035, speed: 160, life: 0.9, ammo: 60, chance: 30 },
+  shotgun: { name: 'SHOTGUN',       rate: 1.4, damage: 0.6, pellets: 6, spread: 0.08,  speed: 130, life: 0.5, ammo: 14, chance: 25 },
+  burst:   { name: 'BURST RIFLE',   rate: 2.4, damage: 0.8, pellets: 3, spread: 0.02,  speed: 170, life: 1.0, ammo: 30, chance: 20, burst: true },
+  sniper:  { name: 'SNIPER',        rate: 0.9, damage: 3,   pellets: 1, spread: 0,     speed: 320, life: 1.2, ammo: 8,  chance: 15 },
+  cannon:  { name: 'SNOW CANNON',   rate: 1.1, damage: 2,   pellets: 1, spread: 0,     speed: 95,  life: 1.4, ammo: 10, chance: 10, splash: 5 },
+};
 
 const ITEMS = [
   // ---------- OUTFITS ----------
@@ -149,6 +167,9 @@ const ITEMS = [
   // THE VAULT: always in the shop, costs 1,000,000 Mist Money
   { id: 'o_diamond', type: 'outfit', name: 'Diamond Emperor', rarity: 'ultra', always: true, desc: 'One million Mist Money. Only the richest skier on the mountain wears this.',
     look: { jacket: '#e0f2fe', jacketPat: 'diamond', pants: '#0f172a', pantsPat: 'diamond', gloves: '#ffffff', helmet: '#f0f9ff', helmetPat: 'diamond', helmetMetal: true, lens: '#7dd3fc', mirror: true, gaiter: '#0f172a', boots: '#ffffff', glow: true, extras: ['cape'], cape: '#f0f9ff' } },
+  // Creator code reward (code OWENISTHEBEST in game-settings.js)
+  { id: 'o_rainbow', type: 'outfit', name: 'Rainbow Rider', rarity: 'mythic', exclusive: true, codeOnly: true, desc: 'Creator code exclusive. Every colour, all at once.',
+    look: { jacket: '#ffffff', jacketPat: 'prism', pants: '#ffffff', pantsPat: 'prism', gloves: '#ffffff', helmet: '#ffffff', helmetPat: 'rainbow', helmetMetal: true, lens: '#ff3fa4', mirror: true, gaiter: '#111827', boots: '#ffffff', glow: true, extras: ['cape'], cape: '#a35cff' } },
   // Mist Token reward (never sold)
   { id: 'o_token', type: 'outfit', name: 'Token Royale', rarity: 'mythic', exclusive: true, desc: 'Proof you found a Mist Token. 1 in 100,000.',
     look: { jacket: '#ffcc33', jacketPat: 'gold', pants: '#3b2a6b', pantsPat: 'iridescent', gloves: '#a855f7', helmet: '#ffcc33', helmetMetal: true, lens: '#a855f7', mirror: true, gaiter: '#3b2a6b', boots: '#a855f7', glow: true, extras: ['cape'], cape: '#a855f7' } },
@@ -176,19 +197,22 @@ const ITEMS = [
   { id: 'b_party', type: 'blaster', name: 'Party Popper', rarity: 'epic', desc: 'Every hit is a celebration.', look: { style: 'cannon', body: '#a855f7', accent: '#facc15', glow: '#f472b6', bolt: '#facc15', shot: 'confetti' } },
   { id: 'b_gold', type: 'blaster', name: 'Golden Blaster', rarity: 'legendary', desc: 'Solid gold. Shoots gold.', look: { style: 'blaster', body: '#ffcc33', pat: 'gold', metal: true, accent: '#1a1a1a', glow: '#fff2a8', bolt: '#ffd700', shot: 'bolt' } },
   { id: 'b_star', type: 'blaster', name: 'Star Cannon', rarity: 'legendary', desc: 'Fires tiny galaxies.', look: { style: 'cannon', body: '#1b0f3a', pat: 'galaxy', accent: '#7c3aed', glow: '#f0abfc', bolt: '#c4b5fd', shot: 'bolt' } },
-  { id: 'b_token', type: 'blaster', name: 'Token Blaster', rarity: 'mythic', exclusive: true, desc: 'Only Mist Token finders carry this.', look: { style: 'blaster', body: '#7ff0e6', pat: 'iridescent', accent: '#ffcc33', glow: '#ffd700', bolt: '#ffd700', shot: 'bolt' } },
+  { id: 'b_token', type: 'blaster', name: 'Token Blaster', rarity: 'mythic', exclusive: true, desc: 'Only Mist Token finders carry this. Starts you with a rapid blaster.', look: { style: 'blaster', body: '#7ff0e6', pat: 'iridescent', accent: '#ffcc33', glow: '#ffd700', bolt: '#ffd700', shot: 'bolt', gun: 'rapid' } },
   // ---------- BATTLE PASS REWARDS (never sold) ----------
   { id: 'o_scout', type: 'outfit', name: 'Season Scout', rarity: 'rare', pass: true, desc: 'Battle Pass tier 1. Every legend starts somewhere.',
     look: { jacket: '#0ea5e9', jacketPat: 'stripes', pat2: '#ffffff', pants: '#0b2540', gloves: '#ffffff', helmet: '#0ea5e9', lens: '#facc15', gaiter: '#0b2540', boots: '#ffffff', extras: ['backpack'] } },
   { id: 'h_season', type: 'hat', name: 'Season Beanie', rarity: 'uncommon', pass: true, desc: 'Battle Pass tier 2.', look: { kind: 'beanie', c1: '#0ea5e9', c2: '#facc15' } },
   { id: 't_blizzard', type: 'trail', name: 'Blizzard', rarity: 'rare', pass: true, desc: 'Battle Pass tier 3. Bring the storm.', look: { kind: 'snowflakes', colors: ['#ffffff', '#bae6fd', '#7dd3fc'] } },
-  { id: 'b_icicle', type: 'blaster', name: 'Icicle', rarity: 'epic', pass: true, desc: 'Battle Pass tier 4. Pointy and freezing.', look: { style: 'blaster', body: '#e0f2fe', accent: '#0ea5e9', glow: '#bae6fd', bolt: '#e0f2fe', shot: 'snowball' } },
+  { id: 'b_icicle', type: 'blaster', name: 'Icicle', rarity: 'epic', pass: true, desc: 'Battle Pass tier 4. Starts you with a burst rifle.', look: { style: 'blaster', body: '#e0f2fe', accent: '#0ea5e9', glow: '#bae6fd', bolt: '#e0f2fe', shot: 'bolt', gun: 'burst' } },
+  { id: 'b_frostgun', type: 'blaster', name: 'Frost Shotgun', rarity: 'epic', pass: true, desc: 'Battle Pass tier 7. Starts you with a shotgun.', look: { style: 'cannon', body: '#1e3a5f', accent: '#bae6fd', glow: '#7dd3fc', bolt: '#e0f2fe', shot: 'bolt', gun: 'shotgun' } },
+  { id: 'b_glacier', type: 'blaster', name: 'Glacier Sniper', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 12. Starts you with a sniper.', look: { style: 'blaster', body: '#cbd5e1', accent: '#0f172a', glow: '#38bdf8', bolt: '#38bdf8', shot: 'bolt', metal: true, gun: 'sniper' } },
+  { id: 'b_avalanche', type: 'blaster', name: 'Avalanche', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 18. Starts you with a snow cannon.', look: { style: 'cannon', body: '#f8fafc', accent: '#64748b', glow: '#ffffff', bolt: '#ffffff', shot: 'snowball', gun: 'cannon' } },
   { id: 's_season', type: 'skis', name: 'Season Sticks', rarity: 'epic', pass: true, desc: 'Battle Pass tier 6.', look: { base: '#0b2540', pat: 'stripe', c1: '#0ea5e9', c2: '#facc15', glow: true } },
   { id: 'o_frostknight', type: 'outfit', name: 'Frost Knight', rarity: 'epic', pass: true, desc: 'Battle Pass tier 8. Armour made of glacier ice.',
     look: { jacket: '#dff4ff', jacketPat: 'crystal', pat2: '#38bdf8', pants: '#1e3a5f', gloves: '#bae6fd', helmet: '#cbd5e1', helmetMetal: true, lens: '#38bdf8', mirror: true, gaiter: '#1e3a5f', boots: '#bae6fd', metal: true, extras: ['cape'], cape: '#38bdf8' } },
   { id: 't_northern', type: 'trail', name: 'Northern Glow', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 11.', look: { kind: 'stars', colors: ['#4ade80', '#22d3ee', '#a855f7', '#ffffff'] } },
   { id: 'h_icecrown', type: 'hat', name: 'Ice Crown', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 13.', look: { kind: 'crown', c1: '#bfe9ff' } },
-  { id: 'b_aurora', type: 'blaster', name: 'Aurora Blaster', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 16. Shoots the northern lights.', look: { style: 'cannon', body: '#062a2e', pat: 'galaxy', accent: '#22d3ee', glow: '#4ade80', bolt: '#4ade80', shot: 'bolt' } },
+  { id: 'b_aurora', type: 'blaster', name: 'Aurora Blaster', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 16. Starts you with a rapid blaster.', look: { style: 'cannon', body: '#062a2e', pat: 'galaxy', accent: '#22d3ee', glow: '#4ade80', bolt: '#4ade80', shot: 'bolt', gun: 'rapid' } },
   { id: 'o_champion', type: 'outfit', name: 'Season Champion', rarity: 'mythic', pass: true, desc: 'Battle Pass tier 20. You maxed the pass.',
     look: { jacket: '#0b2540', jacketPat: 'galaxy', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffcc33', helmet: '#ffcc33', helmetMetal: true, lens: '#22d3ee', mirror: true, gaiter: '#0b2540', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#0ea5e9' } },
 ];

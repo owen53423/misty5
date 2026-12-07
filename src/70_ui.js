@@ -193,7 +193,8 @@ const UI = {
       const res = redeemCode($('cc-input').value);
       if (res.ok) {
         AudioSys.play('buy'); $('cc-input').value = '';
-        this.toast('SUPPORTING ' + res.code, '+' + fmt(res.reward) + ' Mist Money. Thanks for the support!');
+        this.toast('SUPPORTING ' + res.code, res.item ? 'Unlocked ' + res.item.name + '! Find it in your Locker.' : '+' + fmt(res.reward) + ' Mist Money. Thanks for the support!');
+        if (res.item) UI.flash('fx-gold', 0.8, 1.4);
         $('s-mm').textContent = fmt(save.mm); $('l-mm').textContent = fmt(save.mm);
       } else { AudioSys.play('error'); this.toast('CREATOR CODE', res.msg); }
       this.refreshCreator();
@@ -221,6 +222,32 @@ const UI = {
     $('pt-join').addEventListener('click', join);
     $('pt-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     $('pt-leave').addEventListener('click', async () => { AudioSys.play('click'); await Net.leave(); this.refreshParty(); });
+    $('pt-sharelink').addEventListener('click', () => { AudioSys.play('click'); this.shareGame(true); });
+    $('btn-share-game').addEventListener('click', () => { AudioSys.init(); AudioSys.play('click'); this.shareGame(false); });
+    // account
+    $('btn-account').addEventListener('click', () => { AudioSys.init(); AudioSys.play('click'); this.openAccount(); });
+    $('ac-close').addEventListener('click', () => { AudioSys.play('click'); this.show('s-account', false); });
+    const doLogin = async (create) => {
+      const msg = $('ac-msg'); msg.textContent = create ? 'Creating your account…' : 'Logging in…'; msg.style.color = '#cfe0ff';
+      for (const id of ['ac-login', 'ac-create']) $(id).disabled = true;
+      const res = await Account.login($('ac-user').value, $('ac-pass').value, create);
+      for (const id of ['ac-login', 'ac-create']) $(id).disabled = false;
+      msg.style.color = res.ok ? '#a7f3d0' : '#fca5a5';
+      msg.textContent = res.ok ? (res.created ? 'Account created! Your progress now saves online.' : 'Welcome back! Your progress is loaded.') + (res.pushed ? '' : ' (saving will finish when you\'re online)') : res.msg;
+      if (res.ok) { $('ac-pass').value = ''; AudioSys.play('buy'); this.toast('ACCOUNT', 'Logged in as ' + Account.user.toUpperCase()); }
+      else AudioSys.play('error');
+      this.refreshAccount();
+    };
+    $('ac-login').addEventListener('click', () => doLogin(false));
+    $('ac-create').addEventListener('click', () => doLogin(true));
+    $('ac-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(false); });
+    $('ac-sync').addEventListener('click', async () => { AudioSys.play('click'); await Account.push(); });
+    $('ac-logout').addEventListener('click', async () => {
+      AudioSys.play('click');
+      const msg = $('ac-msg'); msg.style.color = '#cfe0ff'; msg.textContent = 'Saving and logging out…';
+      const res = await Account.logout();
+      if (!res.ok) { msg.style.color = '#fca5a5'; msg.textContent = res.msg; }
+    });
     this.bindSettings();
     Input.init();
     if (SITE) this.initSite();
@@ -279,8 +306,9 @@ const UI = {
   },
   refreshMaps() { document.querySelectorAll('#maps .chip').forEach((x) => x.classList.toggle('active', x.dataset.map === MAP.id)); },
   refreshRecords() {
-    const best = Game.mode === 'free' ? save.best.free : save.best.yeti;
-    $('rec-dist').textContent = fmt(best) + ' M';
+    const battle = Game.mode === 'battle';
+    $('rec-dist').previousElementSibling.textContent = battle ? 'MOST KOs' : 'BEST RUN';
+    $('rec-dist').textContent = battle ? fmt(save.best.battle) : fmt(Game.mode === 'free' ? save.best.free : save.best.yeti) + ' M';
     $('rec-score').textContent = fmt(save.best.score);
     $('rec-m5').textContent = fmt(save.stats.misty5);
     $('rec-tok').textContent = fmt(save.tokens || 0);
@@ -387,13 +415,13 @@ const UI = {
     const owned = save.owned.includes(it.id), price = itemPrice(it);
     const pr = $('modal-price'); pr.innerHTML = '';
     const notSold = !owned && (it.pass || it.exclusive);
-    if (notSold) pr.appendChild(document.createTextNode(it.pass ? 'BATTLE PASS REWARD' : 'MIST TOKEN REWARD'));
+    if (notSold) pr.appendChild(document.createTextNode(it.pass ? 'BATTLE PASS REWARD' : it.codeOnly ? 'CREATOR CODE REWARD' : 'MIST TOKEN REWARD'));
     else { pr.appendChild(el('i', 'mm-ico')); pr.appendChild(document.createTextNode(owned ? 'OWNED' : fmt(price))); }
     const b = $('modal-buy');
     const equipped = save.equip[it.type] === it.id;
     b.firstElementChild.textContent = notSold ? 'NOT FOR SALE' : owned ? (equipped ? 'EQUIPPED' : 'EQUIP') : 'PURCHASE';
     b.disabled = (owned && equipped) || notSold;
-    if (notSold) { $('modal-note').textContent = it.pass ? 'Unlock it by levelling up the Battle Pass.' : 'Find a Mist Token on the mountain to unlock it. 1 in ' + fmt(SETTINGS.mistTokenChance) + ' orbs is one.'; return; }
+    if (notSold) { $('modal-note').textContent = it.pass ? 'Unlock it by levelling up the Battle Pass.' : it.codeOnly ? 'Enter the right creator code in the Item Shop to unlock it.' : 'Find a Mist Token on the mountain to unlock it. 1 in ' + fmt(SETTINGS.mistTokenChance) + ' orbs is one.'; return; }
     $('modal-note').textContent = !owned && save.mm < price ? 'Need ' + fmt(price - save.mm) + ' more Mist Money. Ski, trick and grab orbs to earn it!' : '';
   },
   closeModal() {
@@ -463,14 +491,18 @@ const UI = {
     document.querySelectorAll('#set-fps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === st.fps));
     $('set-music').value = st.music; $('set-sfx').value = st.sfx;
     this.show('h-fps', st.fps);
-    $('cloud-note').textContent = Cloud.ref ? 'Progress syncs to your Claude account.' : 'Progress saves in this browser.';
+    this.refreshAccount();
   },
   openSettings() { this.syncSettings(); this.show('s-settings', true); },
   // ---------- HUD ----------
   showHUD(on) {
     this.show('hud', on);
     this.show('touch', on && isTouch);
-    if (on) { $('h-popups').innerHTML = ''; $('h-center').textContent = ''; $('h-hint').style.opacity = isTouch ? 0 : 1; this.show('h-yeti', false); $('h-combo').textContent = ''; }
+    if (on) {
+      $('h-popups').innerHTML = ''; $('h-center').textContent = ''; $('h-hint').style.opacity = isTouch ? 0 : 1; this.show('h-yeti', false); $('h-combo').textContent = '';
+      $('h-feed').innerHTML = ''; this.show('h-battle', Game.mode === 'battle'); this.hearts = -1;
+      $('hud').classList.toggle('battle', Game.mode === 'battle');
+    }
   },
   hud(dt, run, sk) {
     this.hudT -= dt;
@@ -481,8 +513,8 @@ const UI = {
     $('h-score').textContent = fmt(run.score);
     $('h-mm').textContent = fmt(run.mmLive);
     $('h-combo').textContent = run.combo > 1 && run.comboT > 0 ? '×' + run.combo + ' COMBO' : '';
-    const zt = zoneTypeOf(Math.floor(sk.s / ZONE_LEN));
-    $('h-zonename').textContent = sk.s > 0 ? zoneName(zt) : '';
+    const zk = Math.floor(sk.s / ZONE_LEN), zt = zoneTypeOf(zk);
+    $('h-zonename').textContent = sk.s > 0 ? zoneName(zt, zk) : '';
     if (yeti.active) {
       this.show('h-yeti', true);
       const gap = Math.max(0, yeti.gap), f = clamp(1 - gap / 200, 0, 1);
@@ -490,15 +522,36 @@ const UI = {
       $('h-yico').style.left = (f * 100) + '%';
       $('h-ytxt').textContent = gap < 25 ? 'IT\'S RIGHT BEHIND YOU!' : 'YETI ' + Math.round(gap) + ' M BEHIND';
     }
-    if (Net.inParty()) {
+    const battle = Game.mode === 'battle';
+    if (battle) {
+      const tl = $('h-btime');
+      tl.textContent = clockText(run.timeLeft);
+      tl.classList.toggle('low', run.timeLeft <= 10);
+      $('h-elims').textContent = run.elims;
+      const hp = Math.ceil(sk.hp - 0.001);
+      if (hp !== this.hearts) {
+        this.hearts = hp;
+        const hb = $('h-hearts'); hb.innerHTML = '';
+        for (let i = 0; i < SETTINGS.battleHearts; i++) hb.appendChild(el('i', i < hp ? 'on' : ''));
+      }
+    }
+    const G = BLAST.gun();
+    $('h-gunname').textContent = G.name;
+    $('h-ammo').textContent = G.ammo ? BLAST.ammo : '∞';
+    $('h-gun').classList.toggle('boxgun', !!G.ammo);
+    if (Net.inParty() || (battle && Bots.list.length)) {
       this.partyT = (this.partyT || 0) - 0.066;
       if (this.partyT <= 0) {
         this.partyT = 0.5;
         const box = $('h-party'); box.classList.remove('hidden'); box.innerHTML = '';
-        const rows = [{ n: 'YOU', d: run.dist, me: true }];
-        for (const p of Net.peers.values()) if (p.mode === 'run') rows.push({ n: p.name, d: p.dist });
-        rows.sort((a, b) => b.d - a.d);
-        for (const row of rows.slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.n)); d.appendChild(el('span', null, fmt(Math.round(row.d)) + ' m')); box.appendChild(d); }
+        if (battle) {
+          for (const row of battleBoard().slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.me ? 'YOU' : row.name)); d.appendChild(el('span', null, row.elims + ' KO')); box.appendChild(d); }
+        } else {
+          const rows = [{ n: 'YOU', d: run.dist, me: true }];
+          for (const p of Net.peers.values()) if (p.mode === 'run') rows.push({ n: p.name, d: p.dist });
+          rows.sort((a, b) => b.d - a.d);
+          for (const row of rows.slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.n)); d.appendChild(el('span', null, fmt(Math.round(row.d)) + ' m')); box.appendChild(d); }
+        }
       }
     } else $('h-party').classList.add('hidden');
     if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label + ' · ' + Math.round(dynPR * 100) + '%';
@@ -510,6 +563,21 @@ const UI = {
     if (sub) p.appendChild(el('small', null, sub));
     box.appendChild(p);
     setTimeout(() => p.remove(), cls === 'mega' ? 3000 : 2200);
+  },
+  // kill feed: "FROSTY → YOU"
+  feed(a, b) {
+    const box = $('h-feed');
+    while (box.children.length >= 4) box.firstChild.remove();
+    const row = el('div', 'kf' + (a === 'YOU' ? ' mine' : b === 'YOU' ? ' me' : ''));
+    row.appendChild(el('b', null, a)); row.appendChild(el('i', null, '➜')); row.appendChild(el('b', null, b));
+    box.appendChild(row);
+    setTimeout(() => row.remove(), 4500);
+  },
+  // the ✕ in the middle of the screen when a shot hits someone
+  hitmark(big) {
+    const h = $('h-hit');
+    h.className = 'hud-hit' + (big ? ' big' : '');
+    void h.offsetWidth; h.classList.add('show');
   },
   zone(name, color, sub) {
     const z = $('h-zone');
@@ -538,9 +606,10 @@ const UI = {
   showResults(r) {
     this.show('s-results', true);
     $('r-reason').textContent = r.reason;
-    $('r-dist').textContent = fmt(r.dist) + ' M';
+    $('r-dist').textContent = r.head || fmt(r.dist) + ' M';
+    $('r-dist').classList.toggle('txt', !!r.head);
     const badge = $('r-badge'); badge.innerHTML = '';
-    if (r.newBest) badge.appendChild(el('span', 'res-badge', 'NEW PERSONAL BEST'));
+    if (r.newBest) badge.appendChild(el('span', 'res-badge', r.mode === 'battle' ? 'MOST KNOCKOUTS EVER' : 'NEW PERSONAL BEST'));
     const lines = $('r-lines'); lines.innerHTML = '';
     for (const [label, val, mm] of r.lines) {
       const ln = el('div', 'res-line');
@@ -559,8 +628,19 @@ const UI = {
   },
   refreshPartyResults() {
     const box = $('r-party');
-    if (!Net.inParty() || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    const battle = this.lastResult && this.lastResult.mode === 'battle';
+    if ((!Net.inParty() && !battle) || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden'); box.innerHTML = '';
+    if (battle) {
+      box.appendChild(el('div', 'panel-title', Net.inParty() ? 'SCOREBOARD · PARTY ' + Net.code : 'SCOREBOARD'));
+      battleBoard().forEach((row, i) => {
+        const d = el('div', 'rp' + (row.me ? ' me' : ''));
+        d.appendChild(el('span', null, (i + 1) + '. ' + row.name));
+        d.appendChild(el('span', null, row.elims + ' KO · ' + row.deaths + ' OUT' + (row.done ? '' : ' · still playing')));
+        box.appendChild(d);
+      });
+      return;
+    }
     box.appendChild(el('div', 'panel-title', 'PARTY · ' + Net.code));
     const rows = [{ name: Net.name(), dist: Game.run ? Game.run.dist : 0, done: true, me: true }];
     for (const [id, p] of Net.peers) { const e = Net.ends.get(id); rows.push({ name: p.name, dist: e ? e.dist : p.dist, done: !!e }); }
@@ -622,6 +702,34 @@ const UI = {
   refreshCreator() {
     $('cc-status').textContent = save.creator ? 'SUPPORTING: ' + save.creator : '';
   },
+  // ---------- share & account ----------
+  shareGame(party) {
+    const base = siteURL();
+    const inP = party && Net.inParty();
+    const url = inP ? base + 'play/?party=' + Net.code : base;
+    const text = inP ? 'Join my MISTY 5 party! Code: ' + Net.code : 'Play MISTY 5, a free 3D ski game in your browser! Outski the Yeti and land the Misty 5. 🏔️';
+    if (navigator.share) { navigator.share({ title: 'MISTY 5', text, url }).catch(() => {}); return; }
+    const full = text + ' ' + url;
+    try { navigator.clipboard.writeText(full).then(() => this.toast('LINK COPIED', inP ? 'Send it to your friends so they join your party' : 'Paste it anywhere to share Misty 5'), () => this.toast('SHARE', full)); }
+    catch (e) { this.toast('SHARE', full); }
+  },
+  openAccount() {
+    if (!Account.available()) { this.toast('ACCOUNT', 'Logging in works on the Misty 5 website'); return; }
+    $('ac-msg').textContent = '';
+    this.show('s-account', true);
+    this.refreshAccount();
+    if (!Account.loggedIn()) setTimeout(() => $('ac-user').focus(), 50);
+  },
+  refreshAccount() {
+    const b = $('btn-account'); if (!b) return;
+    this.show('btn-account', Account.available());
+    const inn = Account.loggedIn();
+    b.classList.toggle('in', inn);
+    $('acct-label').textContent = inn ? '☁ ' + Account.user.toUpperCase() : 'LOG IN';
+    this.show('ac-out', !inn); this.show('ac-in', inn);
+    if (inn) { $('ac-name').textContent = Account.user.toUpperCase(); $('ac-status').textContent = Account.status || 'Progress saves to your account automatically.'; }
+    $('cloud-note').textContent = inn ? 'Logged in as ' + Account.user.toUpperCase() + '. Progress saves to your account.' : Cloud.ref ? 'Progress syncs to your Claude account.' : 'Progress saves in this browser. Log in to keep it on any device.';
+  },
   // ---------- party ----------
   openParty() {
     if (!Net.available()) { this.toast('PARTY', 'Multiplayer works on the Misty 5 website'); return; }
@@ -633,6 +741,7 @@ const UI = {
     const pb = $('btn-party');
     if (!pb) return;
     this.show('btn-party', Net.available());
+    this.show('btn-share-game', SITE);
     pb.firstElementChild.textContent = inP ? 'PARTY · ' + Net.code + ' · ' + Net.count() + ' PLAYER' + (Net.count() === 1 ? '' : 'S') : 'PLAY WITH FRIENDS';
     $('btn-play').firstElementChild.textContent = inP && !Net.isHost ? 'WAITING…' : 'DROP IN';
     if ($('s-party').classList.contains('hidden')) return;
@@ -653,7 +762,9 @@ const UI = {
   },
   share() {
     const r = this.lastResult; if (!r) return;
-    const msg = 'I skied ' + fmt(r.dist) + ' m in MISTY 5' + (r.bestTrick ? ' and landed a ' + r.bestTrick : '') + (r.mode === 'yeti' ? ' before the Yeti got me' : '') + '. Can you beat it? 🏔️';
+    const msg = r.mode === 'battle'
+      ? 'I got ' + r.elims + ' knockout' + (r.elims === 1 ? '' : 's') + (r.won ? ' and WON' : '') + ' in a MISTY 5 ski battle. Can you beat it? 🏔️'
+      : 'I skied ' + fmt(r.dist) + ' m in MISTY 5' + (r.bestTrick ? ' and landed a ' + r.bestTrick : '') + (r.mode === 'yeti' ? ' before the Yeti got me' : '') + '. Can you beat it? 🏔️';
     const url = SITE ? siteURL() : '';
     const full = url ? msg + ' ' + url : msg;
     const done = () => { $('r-share').firstElementChild.textContent = 'COPIED!'; setTimeout(() => { $('r-share').firstElementChild.textContent = SITE && navigator.share ? 'SHARE' : 'COPY BRAG'; }, 1600); };

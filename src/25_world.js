@@ -83,6 +83,7 @@ const world = {
     for (const seg of segsForRange(ch.s0, ch.s1)) {
       for (const o of seg.orbs) if (o.ch === ch) { o.ch = null; o.i = -1; o.tobj = null; }
       if (seg.balloons) for (const b of seg.balloons) if (b.ch === ch) { b.ch = null; b.i = -1; }
+      if (seg.boxes) for (const b of seg.boxes) if (b.ch === ch) { b.ch = null; b.i = -1; }
     }
     this.chunks.delete(ch.c);
     const j = this.jobs.indexOf(ch);
@@ -102,7 +103,7 @@ const world = {
     const segs = segsForRange(ch.s0, ch.s1);
     if (ch.stage === 1) { buildTerrainMesh(ch); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     if (ch.stage === 2) { buildTreeMesh(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
-    if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildBalloonMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
+    if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildBalloonMesh(ch, segs); buildBoxMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     buildKickersAndRails(ch, segs);
     buildArches(ch, segs);
     if (ch.c === 0) buildStartArea(ch);
@@ -115,6 +116,7 @@ const world = {
       for (const o of seg.orbs) { o.taken = false; o.token = rollToken(); }
       for (const r of seg.rings) r.passed = false;
       if (seg.balloons) for (const b of seg.balloons) b.popped = false;
+      if (seg.boxes) for (const b of seg.boxes) b.taken = false;
     }
     for (const ch of this.chunks.values()) {
       if (!ch.ready) continue;
@@ -125,6 +127,8 @@ const world = {
       buildOrbMesh(ch, segs);
       if (ch.balloonMesh) { ch.group.remove(ch.balloonMesh); ch.balloonMesh.dispose(); ch.balloonMesh = null; }
       buildBalloonMesh(ch, segs);
+      if (ch.boxMesh) { ch.group.remove(ch.boxMesh); ch.boxMesh.dispose(); ch.boxMesh = null; }
+      buildBoxMesh(ch, segs);
       for (const r of ch.rings) { r.obj.visible = true; r.obj.scale.setScalar(r.r); }
     }
   },
@@ -377,6 +381,53 @@ function hideBalloon(b) {
   if (!ch || !ch.balloonMesh) return;
   ch.balloonMesh.setMatrixAt(b.i, ZERO_M4);
   ch.balloonMesh.instanceMatrix.needsUpdate = true;
+}
+// ---------------- Mystery boxes ----------------
+let boxMat = null;
+function boxTexture() {
+  const c = makeCanvas(128, 128), g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, '#a855f7'); gr.addColorStop(1, '#ec4899');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#ffd23f'; g.lineWidth = 10; g.strokeRect(5, 5, 118, 118);
+  g.font = '900 92px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 8; g.strokeStyle = '#3b0764'; g.strokeText('?', 64, 70);
+  g.fillStyle = '#ffffff'; g.fillText('?', 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function buildBoxMesh(ch, segs) {
+  const list = [];
+  for (const seg of segs) if (seg.boxes) for (const b of seg.boxes) if (b.s >= ch.s0 && b.s < ch.s1) list.push(b);
+  if (!list.length) return;
+  if (!GEO.mbox) GEO.mbox = new THREE.BoxGeometry(1.4, 1.4, 1.4);
+  if (!boxMat) {
+    const tex = boxTexture();
+    boxMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 });
+    // spin and bob on the GPU so hundreds of boxes cost nothing
+    boxMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = MAT.orb.userData.uTime;
+      sh.vertexShader = 'uniform float uTime;\nmat2 mbRot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  float mbA = uTime * 1.7 + instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;\n  objectNormal.xz = mbRot(mbA) * objectNormal.xz;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.xz = mbRot(mbA) * transformed.xz;\n  transformed.y += sin(uTime * 2.3 + mbA) * 0.16;');
+    };
+  }
+  const mesh = new THREE.InstancedMesh(GEO.mbox, boxMat, list.length);
+  list.forEach((b, i) => {
+    b.ch = ch; b.i = i;
+    if (b.taken) mesh.setMatrixAt(i, ZERO_M4);
+    else { _m4.makeTranslation(b.x, b.y, b.z); mesh.setMatrixAt(i, _m4); }
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.userData.sharedGeo = true;
+  ch.boxMesh = mesh;
+  ch.group.add(mesh);
+}
+function hideBox(b) {
+  const ch = b.ch;
+  if (!ch || !ch.boxMesh) return;
+  ch.boxMesh.setMatrixAt(b.i, ZERO_M4);
+  ch.boxMesh.instanceMatrix.needsUpdate = true;
 }
 function buildRings(ch, segs) {
   for (const seg of segs) for (const r of seg.rings) {

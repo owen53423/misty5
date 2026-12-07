@@ -41,6 +41,30 @@ const MAPS = {
     archNames: ['UPPER LAKEVIEW', 'PONDEROSA', 'MINETRAIN', 'CHAOS', 'NIGHTMARE', 'AROUND THE WORLD', 'NORTHWEST'],
     backdrop: [{ seed: 17, base: 190, amp: 520 }, { seed: 23, base: 340, amp: 720 }],
   },
+  park: {
+    id: 'park', name: 'SHRED PARK', sub: 'Rails, boxes and big jumps',
+    seed: 4242,
+    // a list = the name changes from zone to zone
+    zoneNames: { park: ['RAIL YARD', 'JIB GARDEN', 'BIG AIR LINE', 'BOX CITY', 'SLOPESTYLE'], powder: 'WARM-UP', forest: 'TREE JIBS', moguls: 'BUMP LINE', canyon: 'BIG AIR ALLEY' },
+    seq0: ['park', 'park', 'park', 'park'],
+    zonePool: ['park'],
+    allowRepeat: true,         // every zone can be a park zone
+    curve: [55, 28, 10],
+    grade: 0.26,
+    chuteGrade: 0,
+    trees: { powder: 0.2, park: 0, forest: 0.4, moguls: 0.2, canyon: 0, sides: 0.5 },
+    rocks: 0.25,
+    // terrain park layout: gaps between jumps and rails (metres), jump heights, rail lines across the run
+    park: { kickGap: [70, 95], kickH: [2.4, 3.4], railGap: [26, 42], railLines: 3, bigAirEvery: 3 },
+    lake: null,
+    start: ['SHRED PARK · DROP IN', 'SEND IT'],
+    archSmall: 'SHRED PARK', archNames: null,
+    backdrop: [{ seed: 31, base: 260, amp: 560 }, { seed: 37, base: 400, amp: 740 }],
+  },
 };
 let MAP = MAPS.misty;
-function zoneName(type) { return (MAP.zoneNames && MAP.zoneNames[type]) || ZONE_INFO[type].name; }
+function zoneName(type, k) {
+  const n = MAP.zoneNames && MAP.zoneNames[type];
+  if (Array.isArray(n)) return n[(((k || 0) % n.length) + n.length) % n.length];
+  return n || ZONE_INFO[type].name;
+}

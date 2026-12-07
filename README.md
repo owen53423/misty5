@@ -1,6 +1,6 @@
 # Misty 5
 
-A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, blast balloons, ski Mt. Rose above Lake Tahoe, party up with friends, level the Battle Pass and spend your Mist Money in the Item Shop.
+A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, ski Mt. Rose above Lake Tahoe or the Shred Park, fight your friends in Battle mode, level the Battle Pass and spend your Mist Money in the Item Shop.
 
 **Play it:** https://owen53423.github.io/misty5/
 
@@ -20,16 +20,18 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 
 | File | What's in it |
 | --- | --- |
-| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
-| `game-items.js` | Every skin: outfits, skis, trails, hats and blasters, with their colours and rarity. Also the Vault skin, Mist Token rewards and Battle Pass rewards |
-| `src/05_maps.js` | The maps: Misty Peak and Mt. Rose (zone names, steepness, trees, Lake Tahoe, sign names) |
+| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
+| `game-items.js` | Every skin: outfits, skis, trails, hats and blasters, with their colours and rarity. Also the Vault skin, Mist Token and creator-code rewards, Battle Pass rewards, and `GUNS` (how each gun shoots) |
+| `src/05_maps.js` | The maps: Misty Peak, Mt. Rose and Shred Park (zone names, steepness, trees, jumps and rails, Lake Tahoe, sign names) |
 | `src/62_pass.js` | The Battle Pass tiers and what each one gives |
 | `homepage/index.html` | The website's front page |
 | `src/game.html` | The game's menus, buttons and colours (HTML and CSS) |
 | `src/50_player.js` | How the skier moves, jumps, grinds and does tricks |
 | `src/55_yeti.js` | The Yeti |
-| `src/57_blaster.js` | Blasters, shots, balloons |
+| `src/57_blaster.js` | Blasters, shots, balloons, mystery box guns |
+| `src/58_bots.js` | The computer skiers in Battle mode |
 | `src/65_net.js` | Multiplayer parties |
+| `src/66_account.js` | Logging in to keep progress on other devices |
 | `src/10_terrain.js` | The mountain: slopes, jumps, rails, trees and zones |
 | `src/90_main.js` | Scoring, Mist Money payouts, the camera |
 | `src/70_ui.js` | The menus, Item Shop screen and Locker |
@@ -42,7 +44,9 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 
 ### Fun things to change
 
-- **Creator codes:** in `game-settings.js`, add a line inside `CREATOR_CODES` like `MYCODE: 1000,`. Each player can use each code once.
+- **Creator codes:** in `game-settings.js`, add a line inside `CREATOR_CODES` like `MYCODE: 1000,` for Mist Money, or `MYCODE: 'o_rainbow',` to give an item (use its `id` from `game-items.js`). Each player can use each code once.
+- **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
+- **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
 - **Battle Pass price:** `battlePassPrice` in `game-settings.js`. Rewards are in `src/62_pass.js`.
 - **Mist Token odds:** `mistTokenChance` in `game-settings.js` (100000 means 1 in 100,000 orbs). Set it to 5 to test it, then put it back.
 - **The Vault skin:** the item with `always: true` in `game-items.js`. Its price comes from the `ultra` rarity.
@@ -55,7 +59,7 @@ To change several files at once, press the `.` key on this page to open the full
 
 ### Players keep their progress
 
-Mist Money, skins and best scores are saved in each player's own browser, so updating the game doesn't erase them. A new `startingMistMoney` only applies to brand-new players.
+Mist Money, skins and best scores are saved in each player's own browser, so updating the game doesn't erase them. Players who log in also get an encrypted copy saved online, so they can pick up on another device. A new `startingMistMoney` only applies to brand-new players.
 
 ## For developers
 

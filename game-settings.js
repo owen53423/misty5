@@ -26,9 +26,17 @@ const SETTINGS = {
   flipSpeed: 6.6,               // how fast you flip in the air
 
   // ---- Blasters ----
-  blasterFireRate: 4,           // shots per second while you hold fire
+  blasterFireRate: 4,           // pistol shots per second while you hold fire (other guns: GUNS in game-items.js)
   yetiStunSeconds: 1.3,         // how long a hit freezes the Yeti
   balloonPoints: 50,            // trick points for popping a balloon
+  mysteryBoxesPerZone: 5,       // mystery boxes (random guns) in every 600 m of mountain
+
+  // ---- Battle mode ----
+  battleSeconds: 150,           // how long a battle lasts (150 = 2 and a half minutes)
+  battleHearts: 3,              // hearts each skier has; a pistol hit takes 1
+  battleBots: 3,                // computer skiers to fight when you play on your own
+  mistMoneyPerElim: 50,         // Mist Money for each skier you knock out
+  battleWinBonus: 500,          // extra Mist Money for finishing with the most knockouts
 
   // ---- Mist Token ----
   mistTokenChance: 100000,      // 1 in this many Mist orbs is secretly a Mist Token
@@ -40,8 +48,10 @@ const SETTINGS = {
 };
 
 // ---- Support-a-Creator codes ----
-// Type a code in the Item Shop to get this much Mist Money.
+// Type a code in the Item Shop to get its reward: a number = that much Mist Money,
+// text = the id of an item from game-items.js.
 // Each player can use each code once. Spaces and capitals don't matter.
 const CREATOR_CODES = {
   DOG53: 400000,
+  OWENISTHEBEST: 'o_rainbow',
 };

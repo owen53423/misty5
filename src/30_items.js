@@ -102,6 +102,8 @@ function patternTexture(kind, base, c2, c3, w = 256, h = 128) {
     case 'bolt': g.fillStyle = c2; for (const x0 of [w * 0.25, w * 0.7]) { g.beginPath(); g.moveTo(x0 - 20, 0); g.lineTo(x0 + 12, h * 0.45); g.lineTo(x0 - 4, h * 0.5); g.lineTo(x0 + 22, h); g.lineTo(x0 - 14, h * 0.55); g.lineTo(x0 + 2, h * 0.5); g.fill(); } break;
     case 'ribbon': g.fillStyle = c2; g.fillRect(w * 0.45, 0, w * 0.1, h); g.fillRect(0, h * 0.42, w, h * 0.16); g.fillStyle = c3; g.beginPath(); g.arc(w * 0.5, h * 0.5, 16, 0, TAU); g.fill(); break;
     case 'rainbow': { const cs = ['#ff3b3b', '#ff9d1f', '#ffe81f', '#2bd65c', '#2ba7ff', '#a35cff']; cs.forEach((c, i) => { g.fillStyle = c; g.fillRect(i * w / 6, 0, w / 6 + 1, h); }); break; }
+    // rainbow bands that go round the body, so every side shows all six colours
+    case 'prism': { const cs = ['#7c3aed', '#2563eb', '#16a34a', '#facc15', '#f97316', '#dc2626']; cs.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * h / 6, w, h / 6 + 1); }); emissive = true; break; }
     default: break;
   }
   const tex = new THREE.CanvasTexture(cv);

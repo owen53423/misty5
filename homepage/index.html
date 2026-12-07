@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Misty 5: Free 3D Ski Game · Outski the Yeti</title>
-<meta name="description" content="Misty 5 is a free 3D ski game you play in your browser. Bomb down an endless mountain, send huge air, land the Misty 5, escape the Yeti and unlock new skins in the daily Item Shop. No download, no account.">
+<meta name="description" content="Misty 5 is a free 3D ski game you play in your browser. Bomb down an endless mountain, send huge air, land the Misty 5, escape the Yeti, battle your friends and unlock new skins in the daily Item Shop. No download, no account needed.">
 <meta name="theme-color" content="#13306e">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Misty 5: Outski the Yeti">
@@ -165,12 +165,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="wrap hero-inner">
     <span class="tag">FREE 3D SKI GAME · PLAYS IN YOUR BROWSER</span>
     <h1>OUTSKI<br><em>THE YETI.</em></h1>
-    <p>Bomb down an endless mountain or Mt. Rose above Lake Tahoe, send huge air off kickers and rails, blast balloons and freeze the Yeti, and land the trick everyone's chasing: the <b>MISTY 5</b>. Ski with your friends in a party, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
+    <p>Bomb down an endless mountain, Mt. Rose above Lake Tahoe or the new Shred Park, send huge air off kickers and rails, freeze the Yeti and land the trick everyone's chasing: the <b>MISTY 5</b>. Fight your friends in Battle mode, grab mystery boxes for better guns, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
     <div class="cta">
       <a class="btn big" href="play/"><span>PLAY NOW</span></a>
       <button class="btn ghost hidden" id="install"><span>INSTALL APP</span></button>
     </div>
-    <ul class="badges"><li>No download</li><li>No account</li><li>Play with friends</li><li>Chromebooks</li><li>Phones &amp; tablets</li><li>Works offline after first visit</li></ul>
+    <ul class="badges"><li>No download</li><li>No account needed</li><li>Play with friends</li><li>Chromebooks</li><li>Phones &amp; tablets</li><li>Works offline after first visit</li></ul>
   </div>
 </section>
 
@@ -179,8 +179,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <h2>WHAT'S ON THE MOUNTAIN</h2>
     <p class="lede">Every run is different, and the mountain never ends.</p>
     <div class="feat-grid">
-      <article class="feat"><img src="assets/shot-rose.jpg" alt="Skiing Mt. Rose with Lake Tahoe below" loading="lazy" width="1200" height="750"><div><h3>NEW MAP: MT. ROSE</h3><p>A fan-made Mt. Rose with Lake Tahoe far below, run names off the real trail map and The Chutes, the steepest drop in the game.</p></div></article>
-      <article class="feat"><img src="assets/shot-party.jpg" alt="Skiing with a blaster" loading="lazy" width="1200" height="750"><div><h3>PARTIES &amp; BLASTERS</h3><p>Make a party, share the 4-letter code and ski together. Blast balloons, freeze the Yeti and wipe out your friends. No chat, and everyone gets a random name.</p></div></article>
+      <article class="feat"><img src="assets/shot-battle.jpg" alt="Battle mode on the Shred Park map with a mystery box" loading="lazy" width="1200" height="750"><div><h3>NEW: BATTLE MODE</h3><p>Blast other skiers for {{settings.battleSeconds}} seconds and finish with the most knockouts. Play bots on your own or your friends in a party. Ski through ? boxes for a sniper, shotgun, snow cannon and more.</p></div></article>
+      <article class="feat"><img src="assets/shot-rose.jpg" alt="Skiing Mt. Rose with Lake Tahoe below" loading="lazy" width="1200" height="750"><div><h3>3 MAPS</h3><p>Misty Peak, the new Shred Park packed with rails, boxes and big-air jumps, and a fan-made Mt. Rose with Lake Tahoe far below and The Chutes, the steepest drop in the game. Every map works in a party.</p></div></article>
       <article class="feat"><img src="assets/shot-yeti.jpg" alt="The Yeti chasing a skier down the mountain" loading="lazy" width="1200" height="750"><div><h3>THE YETI IS COMING</h3><p>At {{settings.yetiWakesAt}} m the Yeti wakes up and follows your exact line. Every crash lets it catch up, but a blast from your blaster freezes it. How far can you get before it grabs you?</p></div></article>
       <article class="feat"><img src="assets/shot-misty.jpg" alt="Landing a Misty 5 at golden hour" loading="lazy" width="1200" height="750"><div><h3>LAND THE MISTY 5</h3><p>Front flip plus a 540 spin. Mix spins, flips, grabs and rail slides, and chain them into combos up to ×10.</p></div></article>
       <article class="feat"><img src="assets/shot-zones.jpg" alt="Skiing through the endless mountain" loading="lazy" width="1200" height="750"><div><h3>AN ENDLESS MOUNTAIN</h3><p>Powder Fields, Terrain Park, Pine Forest, Mogul Alley and Misty Canyon, with boost rings, Mist orbs, balloons to blast and a checkpoint every kilometre. One orb in 100,000 is a secret Mist Token.</p></div></article>
@@ -247,13 +247,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <h2>FAQ</h2>
     <div class="faq">
       <details><summary>Is Misty 5 free?</summary><p>Yes, completely. Mist Money is earned by playing, and there's nothing to buy with real money.</p></details>
-      <details><summary>How do I play with friends?</summary><p>Press <b>PLAY WITH FRIENDS</b> in the game, make a party and tell your friends the 4-letter code. They type it in on their own device. The party leader picks the map and drops everyone in at once. It can take a few seconds to connect, and some school networks block it.</p></details>
+      <details><summary>How do I play with friends?</summary><p>Press <b>PLAY WITH FRIENDS</b> in the game, make a party and send your friends the link, or tell them the 4-letter code. The party leader picks the map and mode (Battle too) and drops everyone in at once. It can take a few seconds to connect, and some school networks block it.</p></details>
+      <details><summary>How does Battle mode work?</summary><p>Everyone has {{settings.battleHearts}} hearts. Your blaster aims for you: hold fire to knock other skiers out, then they come back a few seconds later. You start with a pistol, and mystery boxes give better guns with limited ammo. Battle Pass blasters start you with a burst rifle, shotgun, sniper, rapid blaster or snow cannon. Most knockouts after {{settings.battleSeconds}} seconds wins.</p></details>
       <details><summary>What's a Mist Token?</summary><p>One Mist orb in 100,000 is secretly a Mist Token: a spinning gold coin with a purple light beam. Grab it for 5,000 Mist Money and two skins you can't get any other way.</p></details>
       <details><summary>How does the Battle Pass work?</summary><p>Every run earns XP. Buy the pass for 50,000 Mist Money and every tier you reach unlocks its reward, including tiers you passed before buying. It pays back a lot of Mist Money along the way.</p></details>
-      <details><summary>Do I need an account?</summary><p>No. Your Mist Money, skins and records are saved in your browser on the device you play on.</p></details>
+      <details><summary>Do I need an account?</summary><p>No. Your Mist Money, skins and records are saved in your browser. If you want them on another device too, press <b>LOG IN</b> in the game and make a username and password. Don't use a password you use anywhere else.</p></details>
       <details><summary>Will it run on my Chromebook?</summary><p>Yes. On Chromebooks it starts in Performance graphics and lowers its resolution automatically if it starts to lag. You can switch graphics in Settings.</p></details>
       <details><summary>Can I play without internet?</summary><p>After your first visit the game is stored on your device, so it can start offline. In Chrome you can also install it as an app with the Install button.</p></details>
-      <details><summary>Why are my skins gone?</summary><p>Saves live in your browser. Clearing site data, using a private window or switching devices starts a new save.</p></details>
+      <details><summary>Why are my skins gone?</summary><p>Saves live in your browser. Clearing site data, using a private window or switching devices starts a new save, unless you log in with the same username and password.</p></details>
       <details><summary>How do I land the Misty 5?</summary><p>Hit a big kicker or hold Space for a big jump. In the air, hold ↑ to start a front flip and ← or → to spin. Let go once you're near one flip and one and a half spins, and the game finishes the rotation for you.</p></details>
     </div>
   </div>

@@ -21,8 +21,8 @@ function zoneTypeOf(k) {
   const opts = MAP.zonePool;
   const prev = zoneTypeOf(k - 1);
   let t = opts[Math.floor(hash1(k * 7919 + MAP.seed) * opts.length)];
-  if (t === prev) t = opts[Math.floor(hash1(k * 104729 + 31) * opts.length)];
-  if (t === prev) t = prev === 'park' ? 'powder' : 'park';
+  if (t === prev && !MAP.allowRepeat) t = opts[Math.floor(hash1(k * 104729 + 31) * opts.length)];
+  if (t === prev && !MAP.allowRepeat) t = prev === 'park' ? 'powder' : 'park';
   zoneCache.set(k, t);
   return t;
 }
@@ -260,6 +260,7 @@ function genSeg(k) {
   genRocks(seg, R, rng);
   buildColBins(seg);
   genBalloons(seg);
+  genBoxes(seg);
   return seg;
 }
 // Balloon targets for blasters (own random stream so the rest of the mountain doesn't change)
@@ -274,6 +275,26 @@ function genBalloons(seg) {
     const w = runHW(s), off = (rng() * 2 - 1) * w * 0.32;
     const t = trailDir(s), x = cx(s) + t.lx * off, z = -s + t.lz * off;
     seg.balloons.push({ x, y: terrainH(x, z) + 3.5 + rng() * 3, z, s, col: BALLOON_COLS[Math.floor(rng() * BALLOON_COLS.length)], popped: false, ch: null, i: -1 });
+  }
+}
+
+// Mystery boxes: ski through one to get a random gun (own random stream too)
+function genBoxes(seg) {
+  seg.boxes = [];
+  if (seg.k < 0) return;
+  const rng = mulberry32(seg.k * 4973 + MAP.seed * 29 + 11);
+  const n = Math.max(0, Math.round(SETTINGS.mysteryBoxesPerZone + rng() * 2 - 1));
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(seg.s0 + 30, 120) + (i + 0.2 + rng() * 0.6) * ((seg.s1 - Math.max(seg.s0 + 30, 120) - 30) / n);
+    const w = runHW(s);
+    let off = (rng() * 2 - 1) * w * 0.2;
+    for (let tries = 0; tries < 5; tries++) {
+      const t = trailDir(s), x = cx(s) + t.lx * off, z = -s + t.lz * off;
+      let blocked = false;
+      forNearColliders(x, z, 3, () => { blocked = true; return true; });
+      if (!blocked) { seg.boxes.push({ x, y: terrainH(x, z) + segFeatureH(seg, x, z) + 1.35, z, s, taken: false, ch: null, i: -1 }); break; }
+      off *= 0.5;
+    }
   }
 }
 
@@ -294,20 +315,37 @@ function addKickerWithArc(seg, s, off, L, H, W, R, rng, ringChance) {
 }
 
 function genPark(seg, R, rng) {
+  const P = MAP.park || {};
+  const kg = P.kickGap || [115, 150], kh = P.kickH || [2.2, 3.2], rg = P.railGap || [65, 100];
   const w = runHW(seg.s0 + 300);
   const lineOff = R(-0.15, 0.15) * w;
-  let s = seg.s0 + R(60, 90);
+  let s = seg.s0 + R(60, 90), n = 0;
   while (s < seg.s1 - 90) {
-    const L = R(10.5, 13.5);
+    const big = P.bigAirEvery && ++n % P.bigAirEvery === 0;
+    const L = big ? R(14, 16) : R(10.5, 13.5);
     s = bestKickerSpot(s, L);
-    addKickerWithArc(seg, s, lineOff + R(-6, 6), L, R(2.2, 3.2), R(9, 12), R, rng, 0.7);
-    s += R(115, 150);
+    addKickerWithArc(seg, s, lineOff + R(-6, 6), L, big ? R(4.2, 5.2) : R(kh[0], kh[1]), big ? R(12, 14) : R(9, 12), R, rng, big ? 1 : 0.7);
+    s += R(kg[0], kg[1]) + (big ? 30 : 0);
   }
   const side = rng() < 0.5 ? -1 : 1;
-  let rs = seg.s0 + R(70, 120);
-  while (rs < seg.s1 - 60) {
-    makeRail(seg, rs, side * R(0.36, 0.52) * runHW(rs), rng() < 0.4 ? 'box' : 'rail', R(12, 18));
-    rs += R(65, 100);
+  if (!MAP.park) {
+    // one rail line down the side (Misty Peak, Mt. Rose)
+    let rs = seg.s0 + R(70, 120);
+    while (rs < seg.s1 - 60) {
+      makeRail(seg, rs, side * R(0.36, 0.52) * runHW(rs), rng() < 0.4 ? 'box' : 'rail', R(12, 18));
+      rs += R(65, 100);
+    }
+    return;
+  }
+  // a terrain park map: several rail lines across the run
+  const lines = [side * R(0.36, 0.52), -side * R(0.34, 0.5), side * R(0.2, 0.26)].slice(0, P.railLines || 1);
+  for (const lf of lines) {
+    let rs = seg.s0 + R(50, 110);
+    while (rs < seg.s1 - 60) {
+      const off = lf * runHW(rs);
+      if (!isExcluded(seg, rs, off) && !isExcluded(seg, rs + 22, off)) makeRail(seg, rs, off, rng() < 0.45 ? 'box' : 'rail', R(12, 20));
+      rs += R(rg[0], rg[1]);
+    }
   }
   addOrbLine(seg, seg.s0 + R(40, 200), seg.s0 + R(260, 380), -side * R(0.2, 0.45) * w, 8, 14, 60);
 }

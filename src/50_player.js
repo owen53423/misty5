@@ -26,7 +26,7 @@ const player = {
   airT: 0, spin: 0, flip: 0, spinVel: 0, flipVel: 0, grabType: null, grabT: 0, takeoffSwitch: false, flipArmed: true, airMaxH: 0,
   rail: null, railT: 0, railSpeed: 0, railDist: 0, railStyle: 0, railStyleChanged: false, railStartStyle: 0, sparkAcc: 0,
   crashT: 0, tumbleVel: V3(), tumbleRot: V3(), tumble: V3(), invuln: 0,
-  switchStance: false, trackLast: V3(), trackBreak: true, drawY: 0, lastZoneK: -99, aimT: 0, aimYaw: 0,
+  switchStance: false, trackLast: V3(), trackBreak: true, drawY: 0, lastZoneK: -99, aimT: 0, aimYaw: 0, hp: 3,
   init() {
     this.rig = buildRig();
     scene.add(this.rig.root);
@@ -41,7 +41,7 @@ const player = {
     this.prevHeading = this.heading;
     this.state = 'ground'; this.grounded = true;
     this.spin = this.flip = this.spinVel = this.flipVel = 0;
-    this.jumpCharge = 0; this.invuln = 0; this.switchStance = false; this.aimT = 0;
+    this.jumpCharge = 0; this.invuln = 0; this.switchStance = false; this.aimT = 0; this.hp = SETTINGS.battleHearts;
     this.tumble.set(0, 0, 0);
     this.rail = null;
     this.trackBreak = true;
@@ -323,6 +323,8 @@ const player = {
   },
   respawn() {
     let s = this.s, x = this.pos.x;
+    // party Battle: come back near the closest player ahead so nobody gets left behind
+    if (Game.mode === 'battle') { const cs = Net.catchUpS(s); if (cs > s) { s = cs; x = cx(s); } }
     for (let i = 0; i < 14; i++) {
       let hit = false;
       forNearColliders(x, -s, 3.2, () => { hit = true; return true; });
@@ -336,6 +338,7 @@ const player = {
     this.vel.set(t.fx * 8, 0, t.fz * 8);
     this.state = 'ground'; this.grounded = true;
     this.invuln = 1.6;
+    this.hp = SETTINGS.battleHearts;
     this.tumble.set(0, 0, 0);
     this.switchStance = false;
     this.drawY = this.pos.y;
@@ -364,6 +367,11 @@ const player = {
           FX.burst('orb', o.x, o.y, o.z);
           if (o.token) Game.onToken(o); else Game.onOrb();
         }
+      }
+      if (seg.boxes) for (const b of seg.boxes) {
+        if (b.taken || Math.abs(b.s - s) > 3) continue;
+        const dx = b.x - this.pos.x, dz = b.z - this.pos.z, dy = b.y - (this.pos.y + 0.9);
+        if (dx * dx + dz * dz < 5 && Math.abs(dy) < 2.6) { b.taken = true; hideBox(b); FX.burst('trick', b.x, b.y, b.z, { cols: [[0.66, 0.33, 0.97], [0.93, 0.28, 0.6], [1, 0.82, 0.25]] }); Game.onBox(b); }
       }
       for (const r of seg.rings) {
         if (r.passed || Math.abs(r.s - s) > 4) continue;

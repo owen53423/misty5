@@ -76,7 +76,7 @@ const fs = require('fs');
 const stop = (msg) => { process.stderr.write(msg + '\n'); process.exit(1); };
 const src = fs.readFileSync('game-settings.js', 'utf8') + '\n' + fs.readFileSync('game-items.js', 'utf8');
 let out;
-try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT };')(); }
+try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT, CREATOR_CODES, GUNS };')(); }
 catch (e) { stop('game-settings.js or game-items.js has a mistake: ' + e.message + '\n(A word that should be in quotes, like a colour or rarity, is a common cause.)'); }
 const ids = new Set();
 for (const i of out.ITEMS) {
@@ -88,6 +88,10 @@ for (const i of out.ITEMS) {
   if (!i.look || typeof i.look !== 'object') stop(who + ' is missing its look: { ... } part.');
   ids.add(i.id);
 }
+for (const [k, v] of Object.entries(out.CREATOR_CODES || {})) {
+  if (typeof v === 'string' ? !ids.has(v) : !(typeof v === 'number' && v >= 0)) stop('Creator code ' + k + ' in game-settings.js gives "' + v + '". Use a number of Mist Money or an item id from game-items.js.');
+}
+for (const i of out.ITEMS) if (i.type === 'blaster' && i.look && i.look.gun && !out.GUNS[i.look.gun]) stop('Blaster "' + i.name + '" has gun "' + i.look.gun + '". Use one of: ' + Object.keys(out.GUNS).join(', ') + '.');
 for (const [k, v] of Object.entries(out.SETTINGS)) {
   if (typeof v !== 'number' || !isFinite(v)) stop('In game-settings.js, ' + k + ' has to be a number (it is ' + JSON.stringify(v) + ').');
 }

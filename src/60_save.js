@@ -10,8 +10,8 @@ function defaultSave() {
     v: 1, mm: SETTINGS.startingMistMoney, lifetimeMM: 0, welcomed: false, map: 'misty',
     owned: ITEMS.filter((i) => i.def).map((i) => i.id),
     equip: Object.assign({}, DEFAULT_EQUIP),
-    best: { yeti: 0, free: 0, score: 0, speed: 0 },
-    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0 },
+    best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0 },
+    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0 },
     daily: { day: -1, ids: [], prog: {}, done: {} },
     milestones: {},
     seenShopDay: -1, seenItems: [],
@@ -61,6 +61,7 @@ function persist() {
   save.updatedAt = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
   Cloud.soon();
+  if (typeof Account !== 'undefined') Account.pushSoon();
 }
 
 // ---- cloud sync (works only for signed-in viewers who can write) ----
@@ -146,9 +147,11 @@ function redeemCode(raw) {
   if (!reward) return { ok: false, msg: 'That creator code doesn\'t exist' };
   if (save.codes.includes(code)) { save.creator = code; persist(); return { ok: false, msg: 'You already used ' + code + '. You\'re still supporting them!' }; }
   save.codes.push(code); save.creator = code;
-  save.mm += reward; save.lifetimeMM += reward;
+  let item = null;
+  if (typeof reward === 'string') { item = ITEM[reward] || null; if (item && !save.owned.includes(item.id)) save.owned.push(item.id); }
+  else { save.mm += reward; save.lifetimeMM += reward; }
   persist();
-  return { ok: true, code, reward };
+  return { ok: true, code, reward: item ? 0 : reward, item };
 }
 
 // ---- daily challenges & milestones ----
@@ -170,6 +173,8 @@ const CHALLENGES = [
   { id: 'tricks20', text: 'Land 20 tricks', type: 'tricks', target: 20, reward: 300 },
   { id: 'pop15', text: 'Pop 15 balloons with your blaster', type: 'balloons', target: 15, reward: 300 },
   { id: 'stun3', text: 'Stun the Yeti 3 times', type: 'stuns', target: 3, reward: 350 },
+  { id: 'elim5', text: 'Knock out 5 skiers in Battle mode', type: 'elims', target: 5, reward: 400 },
+  { id: 'box5', text: 'Open 5 mystery boxes', type: 'boxes', target: 5, reward: 250 },
 ];
 const CH = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
 const MILESTONES = [

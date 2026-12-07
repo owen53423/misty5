@@ -97,7 +97,7 @@ function setPatMat(m, color, pat, c2, c3, glow) {
   if (pat) {
     const pt = patternTexture(pat, color, c2, c3);
     m.map = pt.tex; m.color.set(0xffffff);
-    if (pt.emissive && glow) { m.emissiveMap = pt.tex; m.emissive.set(0xffffff); m.emissiveIntensity = pat === 'iridescent' ? 0.3 : pat === 'diamond' ? 0.35 : 0.6; }
+    if (pt.emissive && glow) { m.emissiveMap = pt.tex; m.emissive.set(0xffffff); m.emissiveIntensity = pat === 'iridescent' ? 0.3 : pat === 'diamond' ? 0.35 : pat === 'prism' ? 0.14 : 0.6; }
   } else { m.map = null; m.color.set(color); }
   m.metalness = 0; m.roughness = 0.7;
   m.needsUpdate = true;

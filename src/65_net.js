@@ -94,7 +94,7 @@ const Net = {
     pr.mode = 'run';
     pr.buf.push({ t: now, d });
     if (pr.buf.length > 12) pr.buf.shift();
-    pr.dist = d[20] || 0; pr.score = d[21] || 0;
+    pr.dist = d[20] || 0; pr.score = d[21] || 0; pr.inv = !!d[23]; pr.elims = +d[24] || 0; pr.deaths = +d[25] || 0;
   },
   onEvent(id, d) {
     const pr = this.peers.get(id);
@@ -108,21 +108,25 @@ const Net = {
         Game.startRun(true);
         UI.toast('PARTY', pr.name + ' dropped in. GO!');
         break;
-      case 'hit': Game.onBlasted(pr.name); break;
+      case 'hit': Game.damagePlayer(+d.dmg || 1, pr.name, id, null); break;
+      case 'elim': if (Game.mode === 'battle' && Game.state === 'playing') Game.onElim(pr.name); break;
+      case 'feed': if (Game.mode === 'battle' && Game.state === 'playing' && typeof d.a === 'string' && d.a.toUpperCase() !== this.name().toUpperCase()) UI.feed(d.a.slice(0, 24), pr.name); break;
       case 'fire':
         if (Array.isArray(d.o) && Array.isArray(d.d) && Game.state !== 'lobby') {
+          const G = GUNS[d.g] || GUNS.pistol, L = { shot: d.sh === 'snowball' ? 'snowball' : 'bolt', bolt: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff' };
           _sp.set(+d.o[0] || 0, +d.o[1] || 0, +d.o[2] || 0); _sd.set(+d.d[0] || 0, +d.d[1] || 0, +d.d[2] || 1).normalize();
-          BLAST.spawn(_sp, _sd, { shot: d.sh === 'snowball' ? 'snowball' : 'bolt', bolt: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff' }, false);
+          const n = clamp(Math.round(+d.n || 1), 1, 8);
+          for (let i = 0; i < n; i++) BLAST.spawn(_sp, spreadDir(_sd, G.spread), L, false, G, 'remote');
         }
         break;
       case 'token': UI.toast('MIST TOKEN!', pr.name + ' found a Mist Token!'); AudioSys.play('checkpoint'); break;
-      case 'end': this.ends.set(id, { dist: +d.dist || 0, score: +d.score || 0 }); UI.refreshPartyResults(); break;
+      case 'end': this.ends.set(id, { dist: +d.dist || 0, score: +d.score || 0, elims: +d.elims || 0, deaths: +d.deaths || 0 }); UI.refreshPartyResults(); break;
       default: break;
     }
   },
   applyLobby(d) {
     if (MAPS[d.map] && d.map !== MAP.id && Game.state !== 'playing') { applyMap(d.map); UI.toast(MAP.name, 'Your party leader picked this map'); }
-    if (d.mode === 'yeti' || d.mode === 'free') Game.mode = d.mode;
+    if (d.mode === 'yeti' || d.mode === 'free' || d.mode === 'battle') Game.mode = d.mode;
     if (['random', 'bluebird', 'golden', 'misty'].includes(d.w)) Game.weather = d.w;
     UI.refreshLobbyChoices();
   },
@@ -148,16 +152,28 @@ const Net = {
     for (const pr of this.peers.values()) pr.host = pr.id === best.id;
     if (this.isHost && !was) { UI.toast('PARTY', 'You are the party leader now'); this.sendHello(); }
   },
+  // where to respawn in a party battle: just behind the nearest player who is far ahead
+  catchUpS(s) {
+    let best = s;
+    for (const pr of this.peers.values()) {
+      if (pr.mode !== 'run' || !pr.buf.length) continue;
+      const ps = -pr.rz;
+      if (ps > s + 40 && (best === s || ps - 14 < best)) best = ps - 14;
+    }
+    return best;
+  },
   // ---------- outgoing ----------
-  sendFire(o, d, L) { if (this.room) this.sendEvent({ k: 'fire', o: [r2(o.x), r2(o.y), r2(o.z)], d: [r2(d.x), r2(d.y), r2(d.z)], c: L.bolt, sh: L.shot }); },
-  sendHit(id) { this.sendEvent({ k: 'hit' }, id); },
+  sendFire(o, d, L, g, n) { if (this.room) this.sendEvent({ k: 'fire', o: [r2(o.x), r2(o.y), r2(o.z)], d: [r2(d.x), r2(d.y), r2(d.z)], c: L.bolt, sh: L.shot, g, n }); },
+  sendHit(id, dmg) { this.sendEvent({ k: 'hit', dmg: r2(dmg || 1) }, id); },
+  // I got knocked out: tell the shooter, and everyone else for their kill feed
+  sendKnockout(byId, byName) { if (!this.room) return; this.sendEvent({ k: 'elim' }, byId); this.sendEvent({ k: 'feed', a: String(byName).slice(0, 24) }); },
   onLocalStart() { if (this.room && this.isHost) { this.ends.clear(); this.sendEvent({ k: 'start', map: MAP.id, mode: Game.mode, w: Game.weather }); } },
-  onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score) }); },
+  onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0 }); },
   snapshot() {
-    const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0 };
+    const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };
     return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(r.root.rotation.y), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
       r2(A.crouch), r2(A.tuck), r2(A.air), NET_GRAB_CODE[p.grabType] || 0, r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
-      p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0];
+      p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0];
   },
   tick(dt) {
     if (!this.room) return;
