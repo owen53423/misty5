@@ -1,0 +1,348 @@
+// ============================================================
+//  Skier rig: articulated character, cosmetics, IK posing
+//  Rig faces -Z. Root sits at the ski base.
+// ============================================================
+const RIG = { thigh: 0.43, shin: 0.43, footY: 0.115, hipX: 0.105, upper: 0.27, fore: 0.25 };
+const SK_GEO = {};
+function initSkierGeo() {
+  SK_GEO.thigh = new THREE.CapsuleGeometry(0.102, 0.25, 4, 12).translate(0, -0.215, 0);
+  SK_GEO.shin = new THREE.CapsuleGeometry(0.088, 0.26, 4, 12).translate(0, -0.2, 0);
+  SK_GEO.boot = new THREE.BoxGeometry(0.165, 0.22, 0.34, 1, 1, 1).translate(0, -0.005, -0.035);
+  SK_GEO.pelvis = new THREE.CapsuleGeometry(0.165, 0.11, 4, 14).rotateZ(Math.PI / 2);
+  SK_GEO.torso = new THREE.CapsuleGeometry(0.195, 0.22, 8, 16).scale(1, 1, 0.82).translate(0, 0.24, 0);
+  SK_GEO.hem = new THREE.TorusGeometry(0.19, 0.04, 8, 20).rotateX(Math.PI / 2).scale(1, 1, 0.84).translate(0, 0.03, 0);
+  SK_GEO.collar = new THREE.TorusGeometry(0.1, 0.05, 8, 16).rotateX(Math.PI / 2).translate(0, 0.46, 0.005);
+  SK_GEO.neck = new THREE.CylinderGeometry(0.06, 0.07, 0.12, 10);
+  SK_GEO.head = new THREE.SphereGeometry(0.105, 18, 14);
+  SK_GEO.helmet = new THREE.SphereGeometry(0.134, 22, 14, 0, TAU, 0, Math.PI * 0.6).translate(0, 0.016, 0.004);
+  SK_GEO.goggle = new THREE.CylinderGeometry(0.14, 0.133, 0.08, 22, 1, true, Math.PI - 1.15, 2.3).translate(0, 0.012, 0);
+  SK_GEO.strap = new THREE.CylinderGeometry(0.136, 0.136, 0.04, 22, 1, true, Math.PI + 1.15, TAU - 2.3).translate(0, 0.014, 0);
+  SK_GEO.gaiter = new THREE.CylinderGeometry(0.1, 0.108, 0.1, 16, 1, false).translate(0, -0.06, 0);
+  SK_GEO.upper = new THREE.CapsuleGeometry(0.07, 0.15, 4, 12).translate(0, -0.13, 0);
+  SK_GEO.fore = new THREE.CapsuleGeometry(0.064, 0.14, 4, 12).translate(0, -0.12, 0);
+  SK_GEO.glove = new THREE.SphereGeometry(0.072, 12, 10).scale(1, 1.15, 1).translate(0, -0.02, 0);
+  SK_GEO.pole = new THREE.CylinderGeometry(0.009, 0.007, 1.18, 6).translate(0, -0.56, 0);
+  SK_GEO.basket = new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12).translate(0, -1.04, 0);
+  const ski = new THREE.BoxGeometry(0.1, 0.024, 1.74, 1, 1, 16);
+  const p = ski.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i), az = Math.abs(z);
+    let y = p.getY(i), x = p.getX(i);
+    if (az > 0.6) { const t = (az - 0.6) / 0.27; y += t * t * (z < 0 ? 0.12 : 0.08); }
+    if (az > 0.72) x *= 1 - (az - 0.72) * 0.9;
+    p.setXYZ(i, x, y, z);
+  }
+  ski.computeVertexNormals();
+  SK_GEO.ski = ski.translate(0, 0.012, 0);
+  SK_GEO.binding = new THREE.BoxGeometry(0.11, 0.05, 0.42).translate(0, 0.035, -0.02);
+}
+
+function rigMesh(g, m) { const o = new THREE.Mesh(g, m); o.castShadow = true; return o; }
+
+function buildRig() {
+  const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.7, metalness: 0 }, o));
+  const mats = {
+    jacket: M({}), pants: M({}), gloves: M({ roughness: 0.8 }), helmet: M({ roughness: 0.35 }),
+    lens: M({ roughness: 0.12, metalness: 0.85 }), gaiter: M({ roughness: 0.9 }), boots: M({ roughness: 0.45 }),
+    ski: M({ roughness: 0.32 }), pole: M({ color: 0x2a2f38, metalness: 0.6, roughness: 0.35 }), strap: M({ color: 0x15171c }), bind: M({ color: 0x1b1d22, roughness: 0.5 }),
+  };
+  const r = { mats, arms: [], legs: [], equip: null, time: 0, propeller: null, halo: null, crown: null, cape: null };
+  r.root = new THREE.Group();
+  r.lean = new THREE.Group(); r.root.add(r.lean);
+  r.air = new THREE.Group(); r.air.position.y = 0.95; r.lean.add(r.air);
+  r.body = new THREE.Group(); r.body.position.y = -0.95; r.air.add(r.body);
+  r.pelvis = new THREE.Group(); r.body.add(r.pelvis);
+  r.pelvis.add(rigMesh(SK_GEO.pelvis, mats.pants));
+  r.spine = new THREE.Group(); r.spine.position.y = 0.04; r.pelvis.add(r.spine);
+  r.spine.add(rigMesh(SK_GEO.torso, mats.jacket), rigMesh(SK_GEO.hem, mats.jacket), rigMesh(SK_GEO.collar, mats.gaiter));
+  r.neck = new THREE.Group(); r.neck.position.y = 0.47; r.spine.add(r.neck);
+  r.neck.add(rigMesh(SK_GEO.neck, mats.gaiter));
+  r.head = new THREE.Group(); r.head.position.y = 0.12; r.neck.add(r.head);
+  r.head.add(rigMesh(SK_GEO.head, mats.gaiter), rigMesh(SK_GEO.helmet, mats.helmet), rigMesh(SK_GEO.goggle, mats.lens), rigMesh(SK_GEO.strap, mats.strap), rigMesh(SK_GEO.gaiter, mats.gaiter));
+  r.hatSlot = new THREE.Group(); r.hatSlot.position.y = 0.105; r.head.add(r.hatSlot);
+  r.extras = new THREE.Group(); r.spine.add(r.extras);
+  r.headExtras = new THREE.Group(); r.head.add(r.headExtras);
+  r.hipExtras = new THREE.Group(); r.pelvis.add(r.hipExtras);
+  for (const side of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(side * 0.205, 0.4, 0); r.spine.add(sh);
+    sh.add(rigMesh(SK_GEO.upper, mats.jacket));
+    const el = new THREE.Group(); el.position.y = -RIG.upper; sh.add(el);
+    el.add(rigMesh(SK_GEO.fore, mats.jacket));
+    const hand = new THREE.Group(); hand.position.y = -RIG.fore; el.add(hand);
+    hand.add(rigMesh(SK_GEO.glove, mats.gloves));
+    const pole = new THREE.Group(); hand.add(pole);
+    pole.add(rigMesh(SK_GEO.pole, mats.pole), rigMesh(SK_GEO.basket, mats.pole));
+    r.arms.push({ side, sh, el, hand, pole });
+    const hip = new THREE.Group(); hip.position.set(side * RIG.hipX, -0.03, 0); r.pelvis.add(hip);
+    hip.add(rigMesh(SK_GEO.thigh, mats.pants));
+    const knee = new THREE.Group(); knee.position.y = -RIG.thigh; hip.add(knee);
+    knee.add(rigMesh(SK_GEO.shin, mats.pants));
+    const ankle = new THREE.Group(); ankle.position.y = -RIG.shin; knee.add(ankle);
+    ankle.add(rigMesh(SK_GEO.boot, mats.boots));
+    const ski = new THREE.Group(); ski.position.y = -RIG.footY; ankle.add(ski);
+    ski.add(rigMesh(SK_GEO.ski, mats.ski), rigMesh(SK_GEO.binding, mats.bind));
+    r.legs.push({ side, hip, knee, ankle, ski });
+  }
+  // smoothed animation state
+  r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0 };
+  return r;
+}
+
+// ---------------- cosmetics ----------------
+function setPatMat(m, color, pat, c2, c3, glow) {
+  m.emissiveMap = null; m.emissive.set(0x000000); m.emissiveIntensity = 1;
+  if (pat) {
+    const pt = patternTexture(pat, color, c2, c3);
+    m.map = pt.tex; m.color.set(0xffffff);
+    if (pt.emissive && glow) { m.emissiveMap = pt.tex; m.emissive.set(0xffffff); m.emissiveIntensity = pat === 'iridescent' ? 0.3 : 0.6; }
+  } else { m.map = null; m.color.set(color); }
+  m.metalness = 0; m.roughness = 0.7;
+  m.needsUpdate = true;
+}
+function applyEquip(r, equip) {
+  r.equip = Object.assign({}, equip);
+  const o = ITEM[equip.outfit] || ITEM.o_rookie, L = o.look, M = r.mats;
+  setPatMat(M.jacket, L.jacket, L.jacketPat, L.pat2, L.pat3, L.glow);
+  setPatMat(M.pants, L.pants, L.pantsPat, L.pat2, L.pat3, L.glow);
+  setPatMat(M.helmet, L.helmet, L.helmetPat, L.pat2, L.pat3, L.glow);
+  M.helmet.roughness = 0.3;
+  if (L.helmetMetal || L.metal) { M.helmet.metalness = 0.8; M.helmet.roughness = 0.22; }
+  if (L.metal) { M.jacket.metalness = 0.75; M.jacket.roughness = 0.28; }
+  M.gloves.color.set(L.gloves || '#222222');
+  M.gaiter.color.set(L.gaiter || '#222222');
+  M.boots.color.set(L.boots || '#dddddd');
+  M.lens.color.set(L.lens || '#ff8a3d');
+  M.lens.emissive.set(L.lens || '#ff8a3d'); M.lens.emissiveIntensity = L.mirror ? 0.35 : 0.15;
+  const s = ITEM[equip.skis] || ITEM.s_classic, SL = s.look;
+  const pt = patternTexture(SL.pat, SL.base, SL.c1, SL.c2, 128, 512);
+  M.ski.map = pt.tex; M.ski.color.set(0xffffff);
+  M.ski.metalness = SL.metal ? 0.85 : 0.08; M.ski.roughness = SL.metal ? 0.22 : 0.32;
+  if (SL.glow) { M.ski.emissiveMap = pt.tex; M.ski.emissive.set(0xffffff); M.ski.emissiveIntensity = 0.7; } else { M.ski.emissiveMap = null; M.ski.emissive.set(0x000000); }
+  M.ski.needsUpdate = true;
+  buildExtras(r, L);
+  buildHat(r, ITEM[equip.hat] || ITEM.h_none);
+}
+function clearGroup(g) {
+  for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); } }); }
+}
+const stdMat = (color, o) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0 }, o || {}));
+function buildExtras(r, L) {
+  clearGroup(r.extras); clearGroup(r.headExtras); clearGroup(r.hipExtras);
+  r.cape = null;
+  const ex = L.extras || [];
+  if (ex.includes('backpack')) {
+    const b = rigMesh(new THREE.BoxGeometry(0.27, 0.32, 0.13), stdMat(L.pat3 || L.gaiter));
+    b.position.set(0, 0.25, 0.19); r.extras.add(b);
+    const roll = rigMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 10).rotateZ(Math.PI / 2), stdMat('#c2410c'));
+    roll.position.set(0, 0.43, 0.2); r.extras.add(roll);
+  }
+  if (ex.includes('gumdrops')) {
+    ['#ef4444', '#22c55e', '#fff7ed'].forEach((c, i) => { const g = rigMesh(new THREE.SphereGeometry(0.03, 10, 8), stdMat(c, { roughness: 0.3 })); g.position.set(0, 0.36 - i * 0.1, -0.135); r.extras.add(g); });
+  }
+  if (ex.includes('beak')) {
+    const b = rigMesh(new THREE.ConeGeometry(0.04, 0.11, 10).rotateX(-Math.PI / 2), stdMat('#ffb020'));
+    b.position.set(0, -0.045, -0.13); r.headExtras.add(b);
+  }
+  if (ex.includes('tail')) {
+    const t = rigMesh(new THREE.ConeGeometry(0.07, 0.16, 8).rotateX(Math.PI / 2 + 0.5), stdMat(L.pants));
+    t.position.set(0, -0.05, 0.16); r.hipExtras.add(t);
+  }
+  if (ex.includes('horns')) {
+    for (const sg of [-1, 1]) { const h = rigMesh(new THREE.ConeGeometry(0.03, 0.15, 10), stdMat('#f3ead7', { roughness: 0.4 })); h.position.set(sg * 0.1, 0.12, 0); h.rotation.z = -sg * 0.6; r.headExtras.add(h); }
+  }
+  if (ex.includes('marshmallows')) {
+    for (let i = 0; i < 4; i++) { const m = rigMesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), stdMat('#fffdf7', { roughness: 0.9 })); m.position.set(Math.cos(i * 1.7) * 0.06, 0.135 + (i % 2) * 0.02, Math.sin(i * 1.7) * 0.06); m.rotation.set(i, i * 2, i * 0.5); r.headExtras.add(m); }
+  }
+  if (ex.includes('antenna')) {
+    const a = rigMesh(new THREE.CylinderGeometry(0.006, 0.006, 0.18, 6), stdMat('#94a3b8', { metalness: 0.7 })); a.position.set(0.07, 0.19, 0.02); r.headExtras.add(a);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0x2ff5e1, toneMapped: false })); ball.position.set(0.07, 0.29, 0.02); r.headExtras.add(ball);
+  }
+  if (ex.includes('cape')) {
+    const geo = new THREE.PlaneGeometry(0.46, 0.8, 4, 8).translate(0, -0.4, 0);
+    const cape = new THREE.Group();
+    const m = new THREE.Mesh(geo, stdMat(L.cape || '#c81e1e', { side: THREE.DoubleSide, roughness: 0.6 }));
+    m.castShadow = true; cape.add(m);
+    cape.position.set(0, 0.43, 0.15);
+    r.extras.add(cape);
+    r.cape = cape;
+  }
+}
+function buildHat(r, hat) {
+  clearGroup(r.hatSlot);
+  r.propeller = r.halo = r.crown = null;
+  const L = hat.look || {}, H = r.hatSlot;
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = rigMesh(geo, mat); m.position.set(x, y, z); H.add(m); return m; };
+  switch (L.kind) {
+    case 'beanie': {
+      add(new THREE.SphereGeometry(0.138, 18, 10, 0, TAU, 0, Math.PI / 2), stdMat(L.c1, { roughness: 0.95 }), 0, -0.02, 0);
+      add(new THREE.TorusGeometry(0.135, 0.022, 8, 22).rotateX(Math.PI / 2), stdMat(L.c2, { roughness: 0.95 }), 0, -0.02, 0);
+      add(new THREE.SphereGeometry(0.05, 10, 8), stdMat(L.c2, { roughness: 1 }), 0, 0.13, 0);
+      break;
+    }
+    case 'party': {
+      const tex = patternTexture('diag', L.c1, L.c2, null, 128, 128).tex;
+      const m = add(new THREE.ConeGeometry(0.075, 0.24, 16), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), 0.02, 0.13, 0); m.rotation.z = -0.25;
+      add(new THREE.SphereGeometry(0.03, 8, 6), stdMat('#ffffff'), 0.05, 0.25, 0);
+      break;
+    }
+    case 'santa': {
+      const c = add(new THREE.ConeGeometry(0.12, 0.28, 16), stdMat('#d61f2c', { roughness: 0.9 }), 0, 0.1, 0.03); c.rotation.x = 0.55;
+      add(new THREE.TorusGeometry(0.128, 0.03, 8, 22).rotateX(Math.PI / 2), stdMat('#ffffff', { roughness: 1 }), 0, -0.01, 0);
+      add(new THREE.SphereGeometry(0.04, 10, 8), stdMat('#ffffff', { roughness: 1 }), 0, 0.2, 0.15);
+      break;
+    }
+    case 'cat': {
+      for (const sg of [-1, 1]) {
+        const e = add(new THREE.ConeGeometry(0.05, 0.11, 4), stdMat(L.c1), sg * 0.075, 0.07, 0); e.rotation.z = -sg * 0.35;
+        const i = add(new THREE.ConeGeometry(0.03, 0.07, 4), stdMat(L.c2), sg * 0.075, 0.066, -0.016); i.rotation.z = -sg * 0.35;
+      }
+      break;
+    }
+    case 'antlers': {
+      const mat = stdMat('#7a4a28', { roughness: 0.8 });
+      for (const sg of [-1, 1]) {
+        const a = add(new THREE.CylinderGeometry(0.012, 0.016, 0.22, 6), mat, sg * 0.08, 0.1, 0); a.rotation.z = -sg * 0.45;
+        const b = add(new THREE.CylinderGeometry(0.009, 0.012, 0.1, 6), mat, sg * 0.14, 0.17, -0.01); b.rotation.z = sg * 0.4;
+        const c = add(new THREE.CylinderGeometry(0.009, 0.012, 0.09, 6), mat, sg * 0.12, 0.2, 0.02); c.rotation.set(0.5, 0, -sg * 0.9);
+      }
+      add(new THREE.SphereGeometry(0.035, 10, 8), stdMat('#e11d48', { roughness: 0.3 }), 0, -0.05, -0.16);
+      break;
+    }
+    case 'propeller': {
+      add(new THREE.SphereGeometry(0.135, 16, 8, 0, TAU, 0, Math.PI / 2), stdMat(L.c1), 0, -0.02, 0);
+      add(new THREE.CylinderGeometry(0.008, 0.008, 0.08, 6), stdMat('#cbd5e1', { metalness: 0.6 }), 0, 0.15, 0);
+      const pr = new THREE.Group(); pr.position.y = 0.19;
+      const b1 = rigMesh(new THREE.BoxGeometry(0.24, 0.006, 0.04), stdMat(L.c2)); const b2 = rigMesh(new THREE.BoxGeometry(0.04, 0.006, 0.24), stdMat(L.c3));
+      pr.add(b1, b2); H.add(pr); r.propeller = pr;
+      break;
+    }
+    case 'viking': {
+      add(new THREE.SphereGeometry(0.14, 16, 8, 0, TAU, 0, Math.PI / 2), stdMat('#8b949e', { metalness: 0.7, roughness: 0.35 }), 0, -0.02, 0);
+      for (const sg of [-1, 1]) { const h = add(new THREE.ConeGeometry(0.035, 0.2, 10), stdMat('#f3ead7', { roughness: 0.5 }), sg * 0.16, 0.06, 0); h.rotation.z = -sg * 1.0; }
+      break;
+    }
+    case 'bunny': {
+      for (const sg of [-1, 1]) {
+        const e = add(new THREE.CapsuleGeometry(0.035, 0.2, 4, 8), stdMat(L.c1, { roughness: 0.95 }), sg * 0.05, 0.16, 0); e.rotation.z = -sg * 0.18;
+        const i = add(new THREE.CapsuleGeometry(0.02, 0.16, 4, 6), stdMat(L.c2), sg * 0.05, 0.16, -0.022); i.rotation.z = -sg * 0.18;
+      }
+      break;
+    }
+    case 'shark': {
+      const shape = new THREE.Shape(); shape.moveTo(0.11, 0); shape.quadraticCurveTo(0.02, 0.06, -0.06, 0.22); shape.quadraticCurveTo(-0.04, 0.08, -0.12, 0); shape.lineTo(0.11, 0);
+      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false }).translate(0, 0, -0.0125).rotateY(Math.PI / 2);
+      add(g, stdMat(L.c1, { roughness: 0.5 }), 0, 0.01, 0);
+      break;
+    }
+    case 'crown': {
+      const gold = stdMat('#ffcc33', { metalness: 0.9, roughness: 0.25 });
+      add(new THREE.CylinderGeometry(0.11, 0.105, 0.07, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), 0, 0.03, 0);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; add(new THREE.ConeGeometry(0.022, 0.07, 6), gold, Math.cos(a) * 0.105, 0.095, Math.sin(a) * 0.105); }
+      ['#ef4444', '#3b82f6', '#22c55e'].forEach((c, i) => { const a = Math.PI * 1.5 + (i - 1) * 0.6; add(new THREE.SphereGeometry(0.016, 8, 6), stdMat(c, { roughness: 0.15, metalness: 0.3 }), Math.cos(a) * 0.112, 0.03, Math.sin(a) * 0.112); });
+      break;
+    }
+    case 'halo': {
+      const h = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 8, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false }));
+      h.position.y = 0.16; H.add(h); r.halo = h;
+      break;
+    }
+    case 'mistcrown': {
+      const g = new THREE.Group(); g.position.y = 0.12;
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * TAU;
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), new THREE.MeshStandardMaterial({ color: i % 2 ? 0xf0abfc : 0x5eead4, emissive: i % 2 ? 0xc026d3 : 0x14b8a6, emissiveIntensity: 1.2, roughness: 0.2, flatShading: true }));
+        m.position.set(Math.cos(a) * 0.13, 0, Math.sin(a) * 0.13); m.scale.y = 1.6; g.add(m);
+      }
+      H.add(g); r.crown = g;
+      break;
+    }
+    default: break;
+  }
+}
+
+// ---------------- posing ----------------
+const _hip = V3(), _foot = V3();
+function solveLeg(leg, hipY, hipZ, footY, footZ, footPitch) {
+  const a = RIG.thigh, b = RIG.shin;
+  const dy = footY - hipY, dz = footZ - hipZ;
+  let d = Math.hypot(dy, dz);
+  d = clamp(d, 0.12, a + b - 0.003);
+  const knee = Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+  const alpha = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const phi = Math.atan2(-dz, -dy);
+  leg.hip.rotation.x = phi + alpha;
+  leg.knee.rotation.x = -knee;
+  leg.ankle.rotation.x = -(phi + alpha - knee) + footPitch;
+}
+// P: inputs for this frame (targets); dt
+function poseRig(r, P, dt) {
+  const A = r.A;
+  r.time += dt;
+  A.crouch = damp(A.crouch, P.crouch || 0, 12, dt);
+  A.tuck = damp(A.tuck, P.tuck || 0, 7, dt);
+  A.air = damp(A.air, P.air || 0, 8, dt);
+  A.grab = damp(A.grab, P.grab ? 1 : 0, 14, dt);
+  if (P.grab) A.grabType = P.grab;
+  A.lean = damp(A.lean, P.lean || 0, 7, dt);
+  A.brake = damp(A.brake, P.brake || 0, 8, dt);
+  A.flail = damp(A.flail, P.flail || 0, 10, dt);
+  A.wave = damp(A.wave, P.wave || 0, 4, dt);
+  A.skiYaw = damp(A.skiYaw, P.skiYaw || 0, 10, dt);
+  A.push = P.push || 0;
+  const tuck = A.tuck, cr = A.crouch, air = A.air, gr = A.grab, fl = A.flail;
+  const pelvisY = lerp(0.9, 0.62, tuck) - cr * 0.24 - air * 0.05 + (P.idle ? 0.01 + Math.sin(r.time * 1.8) * 0.006 : 0);
+  const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02;
+  const spinePitch = lerp(0.28, 1.08, tuck) + cr * 0.32 + air * 0.15 + gr * 0.4 - (P.idle ? 0.2 : 0);
+  r.pelvis.position.set(0, pelvisY, pelvisZ);
+  r.spine.rotation.set(-spinePitch, 0, -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4);
+  r.neck.rotation.set(spinePitch * 0.75 - 0.08, A.look, 0);
+  r.lean.rotation.z = A.lean;
+  // legs (IK keeps boots on the skis)
+  const footY = RIG.footY + air * 0.22 + gr * 0.16;
+  for (const leg of r.legs) {
+    const sd = leg.side;
+    let fz = -air * 0.03, fp = 0;
+    if (gr > 0.01) {
+      if (A.grabType === 'tail') fp = 0.45 * gr;
+      if (A.grabType === 'mute' || A.grabType === 'japan') fp = -0.35 * gr;
+    }
+    if (A.push > 0) fz += Math.sin(r.time * 9 + (sd > 0 ? Math.PI : 0)) * 0.12 * A.push;
+    if (fl > 0.01) { fz += Math.sin(r.time * 11 + sd) * 0.3 * fl; fp += Math.sin(r.time * 13 + sd * 2) * 0.8 * fl; }
+    solveLeg(leg, pelvisY - 0.03, pelvisZ, footY + (fl > 0.01 ? (Math.sin(r.time * 10 + sd) * 0.15 + 0.15) * fl : 0), fz, fp);
+    leg.hip.rotation.z = sd * (0.03 + gr * 0.05);
+    leg.ski.rotation.y = A.skiYaw * (sd > 0 ? 1 : 1);
+  }
+  // arms
+  for (const arm of r.arms) {
+    const sd = arm.side;
+    let pitch = lerp(0.5, 1.4, tuck) + air * 0.25 + cr * 0.2;
+    let out = lerp(0.3, 0.1, tuck) + air * 0.35;
+    let elbow = lerp(0.85, 1.75, tuck);
+    if (P.idle) { pitch = 0.3 + Math.sin(r.time * 1.6 + sd) * 0.03; out = 0.3; elbow = 0.6; }
+    if (A.wave > 0.01 && sd > 0) { pitch = lerp(pitch, 2.6, A.wave); out = lerp(out, 0.5, A.wave); elbow = lerp(elbow, 0.4 + Math.sin(r.time * 10) * 0.35, A.wave); }
+    if (gr > 0.01) {
+      const t = A.grabType;
+      let gp = pitch, go = out, ge = elbow;
+      if (sd > 0 && (t === 'mute' || t === 'safety' || t === 'indy' || t === 'tail')) {
+        if (t === 'mute') { gp = 1.35; go = -0.35; ge = 0.25; }
+        else if (t === 'safety') { gp = 0.95; go = 0.18; ge = 0.15; }
+        else if (t === 'indy') { gp = 1.05; go = -0.05; ge = 0.2; }
+        else { gp = -0.55; go = 0.3; ge = 0.1; }
+      } else if (sd < 0 && t === 'japan') { gp = 1.25; go = 0.25; ge = 0.35; }
+      else { gp = 1.1; go = 1.15; ge = 0.3; }
+      pitch = lerp(pitch, gp, gr); out = lerp(out, go, gr); elbow = lerp(elbow, ge, gr);
+    }
+    if (A.brake > 0.01) { out += 0.3 * A.brake; pitch -= 0.15 * A.brake; }
+    if (A.push > 0) pitch += Math.sin(r.time * 9 + (sd > 0 ? 0 : Math.PI)) * 0.6 * A.push;
+    if (fl > 0.01) { pitch += Math.sin(r.time * 12 + sd * 3) * 1.6 * fl; out += (1.2 + Math.sin(r.time * 9 + sd) * 0.5) * fl; }
+    arm.sh.rotation.set(pitch, 0, sd * out);
+    arm.el.rotation.x = elbow;
+    const poleAbs = lerp(-0.5, -1.3, tuck) - gr * 0.5;
+    arm.pole.rotation.set(poleAbs - (pitch - spinePitch + elbow), 0, -sd * 0.08);
+  }
+  // accessories
+  if (r.propeller) r.propeller.rotation.y += dt * (8 + (P.speed || 0) * 1.2);
+  if (r.halo) r.halo.position.y = 0.16 + Math.sin(r.time * 2.5) * 0.012;
+  if (r.crown) { r.crown.rotation.y += dt * 1.2; r.crown.position.y = 0.12 + Math.sin(r.time * 2) * 0.01; }
+  if (r.cape) r.cape.rotation.x = -(lerp(0.08, 1.1, clamp((P.speed || 0) / 30, 0, 1)) + Math.sin(r.time * 14) * 0.06 * clamp((P.speed || 0) / 20, 0, 1) + air * 0.4) + spinePitch * 0.5;
+}

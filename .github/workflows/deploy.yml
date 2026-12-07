@@ -1,0 +1,54 @@
+# Builds the game and publishes it to GitHub Pages every time something is
+# committed to main. If the build fails, the live site keeps the last version
+# that worked, and the error shows up in the Actions tab.
+name: Build and publish Misty 5
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Set up Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Install three.js and fonts
+        run: npm ci
+      - name: Build the website
+        run: python3 build.py
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

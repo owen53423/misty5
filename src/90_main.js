@@ -1,0 +1,552 @@
+// ============================================================
+//  Game flow, camera, scoring, main loop, boot
+// ============================================================
+const _look = V3(), _orbitP = V3();
+const lobbySpot = V3();
+let lobbyYaw = 0, lobbyFwd = { fx: 0, fz: -1, lx: 1, lz: 0 }, lobbyAng = 0;
+
+const Cam = {
+  yaw: 0, y: 0, shakeAmt: 0, fov: 68, pull: 0, boost: 0, orbit: 0,
+  shake(a) { if (save.settings.shake) this.shakeAmt = Math.min(1, this.shakeAmt + a); },
+  reset(sk) { this.yaw = sk.heading; this.y = sk.pos.y; this.pull = 0; this.boost = 0; },
+  applyShake(dt) {
+    if (this.shakeAmt > 0.001) {
+      const a = this.shakeAmt;
+      camera.position.x += (Math.random() - 0.5) * a * 0.5;
+      camera.position.y += (Math.random() - 0.5) * a * 0.5;
+      camera.position.z += (Math.random() - 0.5) * a * 0.5;
+      this.shakeAmt = Math.max(0, a - dt * 1.6);
+    }
+  },
+  setFov(f, dt) {
+    const portrait = camera.aspect < 0.9;
+    this.fov = damp(this.fov, f + (portrait ? 14 : 0), 3, dt);
+    if (Math.abs(camera.fov - this.fov) > 0.01) { camera.fov = this.fov; camera.updateProjectionMatrix(); }
+  },
+  follow(dt, sk) {
+    const vh = Math.hypot(sk.vel.x, sk.vel.z);
+    let tgt = vh > 2 ? Math.atan2(-sk.vel.x, -sk.vel.z) : sk.heading;
+    if (sk.state === 'crash') tgt = this.yaw;
+    this.yaw = dampAngle(this.yaw, tgt, sk.state === 'air' ? 2.2 : 4.0, dt);
+    const sf = clamp(sk.speed / 40, 0, 1);
+    const yp = yeti.active && sk.state !== 'crash' ? clamp(1 - (yeti.gap - 12) / 30, 0, 1) : 0;
+    this.pull = damp(this.pull, yp, 1.6, dt);
+    this.boost = damp(this.boost, 0, 2.5, dt);
+    const portrait = camera.aspect < 0.9;
+    let dist = 5.6 + sf * 1.9 + (portrait ? 2.5 : 0);
+    let height = 2.2 + sf * 0.6 + (portrait ? 0.8 : 0);
+    if (this.pull > 0.01) { dist = lerp(dist, Math.max(dist, yeti.gap + 9), this.pull); height = lerp(height, 4 + Math.min(yeti.gap, 30) * 0.28, this.pull); }
+    this.y = damp(this.y, sk.pos.y, sk.state === 'air' ? 3.2 : 10, dt);
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    camera.position.set(sk.pos.x - fx * dist, this.y + height, sk.pos.z - fz * dist);
+    const gh = terrainH(camera.position.x, camera.position.z);
+    if (camera.position.y < gh + 1.8) camera.position.y = gh + 1.8;
+    const la = 4 + sf * 4;
+    _look.set(sk.pos.x + fx * la * (1 - this.pull * 0.6), this.y + 1.0, sk.pos.z + fz * la * (1 - this.pull * 0.6));
+    this.applyShake(dt);
+    camera.lookAt(_look);
+    this.setFov(64 + sf * 17 + this.boost * 12, dt);
+  },
+  orbitAround(dt, p, rad, h) {
+    this.orbit += dt * 0.35;
+    camera.position.set(p.x + Math.sin(this.orbit) * rad, p.y + h, p.z + Math.cos(this.orbit) * rad);
+    const gh = terrainH(camera.position.x, camera.position.z);
+    if (camera.position.y < gh + 1.5) camera.position.y = gh + 1.5;
+    this.applyShake(dt);
+    camera.lookAt(p.x, p.y + 1.2, p.z);
+    this.setFov(55, dt);
+  },
+  lobby(dt) {
+    const t = Game.time, f = lobbyFwd;
+    const view = Game.lobbyView;
+    const portrait = camera.aspect < 0.9;
+    const sway = Math.sin(t * 0.17) * 0.14;
+    const dist = portrait ? 5.6 : 4.1;
+    const rx = -f.fz, rz = f.fx;
+    const ox = Math.cos(sway) * dist, oy = Math.sin(sway) * dist;
+    const side = view === 'locker' ? (portrait ? 0 : 1.15) : view === 'challenges' ? 0 : (portrait ? 0 : -0.7);
+    const tx = lobbySpot.x - f.fx * ox + rx * oy, tz = lobbySpot.z - f.fz * ox + rz * oy;
+    camera.position.x = damp(camera.position.x, tx, 3, dt);
+    camera.position.z = damp(camera.position.z, tz, 3, dt);
+    const gy = Math.max(lobbySpot.y, terrainH(camera.position.x, camera.position.z));
+    camera.position.y = damp(camera.position.y, gy + (portrait ? 1.25 : 1.0), 3, dt);
+    this.lookX = damp(this.lookX ?? lobbySpot.x, lobbySpot.x + rx * side, 3, dt);
+    this.lookZ = damp(this.lookZ ?? lobbySpot.z, lobbySpot.z + rz * side, 3, dt);
+    camera.lookAt(this.lookX, lobbySpot.y + (portrait ? (view === 'play' ? 0.15 : 0.0) : 1.0), this.lookZ);
+    this.setFov(portrait ? 52 : 44, dt);
+  },
+};
+
+const LOBBY_ANG = 0;
+function setLobby(s, lat, ang) {
+  const t = trailDir(s);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  lobbyAng = ang;
+  lobbyFwd = { fx: t.fx * ca + t.fz * sa, fz: -t.fx * sa + t.fz * ca };
+  lobbySpot.set(cx(s) + t.lx * lat, 0, -s + t.lz * lat);
+  lobbySpot.y = groundH(lobbySpot.x, lobbySpot.z);
+  lobbyYaw = Math.atan2(-lobbyFwd.fx, -lobbyFwd.fz) + Math.PI + 0.28;
+}
+function pickQualityKey(setting) {
+  if (setting && setting !== 'auto' && QUALITY[setting]) return setting;
+  return isChromebook ? 'low' : 'med';
+}
+function randomPreset() { const r = Math.random(); return r < 0.45 ? PRESETS.bluebird : r < 0.75 ? PRESETS.golden : PRESETS.misty; }
+function runEarnings(r) {
+  const S = SETTINGS;
+  return {
+    dist: Math.floor(r.dist / Math.max(1, S.metresPerMistMoney)),
+    orbs: r.orbs * S.mistMoneyPerOrb,
+    tricks: Math.floor(r.score / Math.max(1, S.trickPointsPerMistMoney)),
+    ck: r.checkpoints * S.mistMoneyPerCheckpoint,
+  };
+}
+const CH_FIELD = { runDist: 'dist', orbs: 'orbs', backflips: 'backflips', frontflips: 'frontflips', bigspin: 'bigspin', misty5: 'misty5', grind: 'grind', rings: 'rings', speed: 'speedKmh', combo: 'maxCombo', grabs: 'grabs', yetiTime: 'yetiTime', tricks: 'tricks' };
+
+const Game = {
+  state: 'loading', mode: 'yeti', weather: 'random', run: null, time: 0, fps: 60, lobbyView: 'play',
+  countdown: 0, cdLast: 0, caughtT: 0, slowmo: 0, timeScale: 1, prevState: null, perf: { acc: 0, n: 0, low: 0 },
+  startRun() {
+    AudioSys.init();
+    UI.show('s-results', false); UI.show('s-pause', false); UI.show('s-settings', false);
+    if (UI.modalItem) UI.closeModal();
+    UI.show('s-shop', false); UI.showLobby(false);
+    applyPreset(this.weather === 'random' ? randomPreset() : PRESETS[this.weather]);
+    world.resetForRun();
+    world.update(0, 0); world.flush(330);
+    player.reset(-6);
+    yeti.reset(this.mode === 'yeti');
+    const best0 = this.mode === 'free' ? save.best.free : save.best.yeti;
+    this.run = { score: 0, orbs: 0, dist: 0, maxSpeed: 0, speedKmh: 0, combo: 1, comboT: 0, bestTrick: '', bestPts: 0, tricks: 0, misty5: 0,
+      backflips: 0, frontflips: 0, grabs: 0, bigspin: 0, grind: 0, rings: 0, checkpoints: 0, yetiTime: 0, maxCombo: 1, crashes: 0,
+      nextCk: 1000, mmLive: 0, best0, passedBest: false, lastZoneK: -1, toasted: {}, orbChain: 0, orbChainT: 0, crashLog: [] };
+    this.state = 'countdown'; this.countdown = 3.0; this.cdLast = 4; this.slowmo = 0; this.timeScale = 1;
+    UI.showHUD(true);
+    Cam.reset(player);
+    Music.setIntensity(1);
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => { $('h-hint').style.opacity = 0; }, save.stats.runs > 2 ? 4000 : 12000);
+  },
+  toLobby(tab) {
+    this.state = 'lobby';
+    UI.show('s-results', false); UI.show('s-pause', false); UI.showHUD(false);
+    yeti.reset(false);
+    player.state = 'idle'; player.vel.set(0, 0, 0); player.rig.root.visible = true; player.speed = 0;
+    player.pos.copy(lobbySpot);
+    world.resetForRun(); world.update(0, 0); world.flush(200);
+    for (const tr of FX.tracks) tr.clear();
+    applyPreset(this.weather === 'random' ? PRESETS.bluebird : PRESETS[this.weather]);
+    UI.showLobby(true);
+    UI.setTab(tab || 'play');
+    Music.setIntensity(0);
+    AudioSys.silenceLoops();
+  },
+  togglePause() {
+    if (this.state === 'playing' || this.state === 'countdown') {
+      this.prevState = this.state; this.state = 'paused';
+      UI.show('s-pause', true); AudioSys.silenceLoops(); AudioSys.play('click');
+    } else if (this.state === 'paused') {
+      this.state = this.prevState || 'playing';
+      UI.show('s-pause', false); UI.show('s-settings', false); AudioSys.play('click');
+    }
+  },
+  onKey(code) {
+    if (code === 'KeyM') { AudioSys.muted = !AudioSys.muted; AudioSys.applyVolumes(); UI.toast(AudioSys.muted ? 'MUTED' : 'SOUND ON', AudioSys.muted ? 'Press M to unmute' : ''); return; }
+    const esc = code === 'Escape' || code === 'KeyP' || code === 'PadStart';
+    if (esc) {
+      if (!$('s-settings').classList.contains('hidden')) { UI.show('s-settings', false); return; }
+      if (UI.modalItem) { UI.closeModal(); return; }
+      if (this.state === 'lobby' && UI.tab === 'shop') { UI.setTab('play'); return; }
+      if (['playing', 'countdown', 'paused'].includes(this.state)) this.togglePause();
+      return;
+    }
+    if (code === 'Enter' || code === 'NumpadEnter') {
+      if (this.state === 'lobby' && !UI.modalItem && UI.tab !== 'shop' && $('s-settings').classList.contains('hidden')) this.startRun();
+      else if (this.state === 'results') this.startRun();
+    }
+  },
+  // ---------- events from the player ----------
+  addCombo() { const r = this.run; if (r.comboT > 0) r.combo = Math.min(10, r.combo + 1); else r.combo = 1; r.comboT = 3.2; r.maxCombo = Math.max(r.maxCombo, r.combo); if (r.combo > 1) AudioSys.play('combo', r.combo); },
+  onLanding(t) {
+    const r = this.run; if (!r) return;
+    const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
+    const isTrick = t.spinDeg >= 180 || nf > 0 || grabbed || t.airT > 1.5;
+    if (!isTrick) return;
+    let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw);
+    if (!name) name = t.airT > 2.4 ? 'MASSIVE AIR' : 'BIG AIR';
+    const misty5 = t.flips === 1 && t.spinDeg === 540;
+    let pts = 100 * (t.spinDeg / 180) + 450 * nf + (grabbed ? 150 + Math.round(t.grabT * 300) : 0) + Math.round(Math.max(0, t.airT - 0.6) * 120);
+    if (misty5) pts += 1200; else if (t.flips > 0 && t.spinDeg >= 540) pts += 400;
+    if (t.result === 'sketchy') pts *= 0.5;
+    pts = Math.max(50, Math.round(pts / 10) * 10);
+    this.addCombo();
+    const gain = pts * r.combo;
+    r.score += gain; r.tricks++;
+    if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
+    if (t.flips < 0) r.backflips += nf; else if (t.flips > 0) r.frontflips += nf;
+    if (t.spinDeg >= 720) r.bigspin++;
+    if (grabbed) r.grabs++;
+    const sub = (t.result === 'sketchy' ? 'SKETCHY  ' : '') + '+' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : '');
+    const p = player.pos;
+    if (misty5) {
+      r.misty5++;
+      UI.popup('MISTY 5!!', sub, 'mega');
+      AudioSys.play('misty5'); UI.flash('fx-gold', 1, 1.6);
+      FX.burst('confetti', p.x, p.y, p.z); FX.burst('trick', p.x, p.y, p.z);
+      this.slowmo = 0.85;
+    } else {
+      UI.popup(name, sub, t.result === 'sketchy' ? 'sketchy' : '');
+      AudioSys.play(t.result === 'sketchy' ? 'sketchy' : 'trick', Math.min(3, Math.floor(pts / 450)));
+      if (t.result === 'clean') FX.burst('trick', p.x, p.y, p.z);
+    }
+    if (t.result === 'clean' && (t.spinDeg >= 360 || nf > 0)) { const sp = player.vel.length(); if (sp > 1) player.vel.multiplyScalar(Math.min(MAX_SPEED, sp + 2.5) / sp); }
+    this.liveChallenges();
+  },
+  onRailDone(name, dist) {
+    const r = this.run; if (!r || dist < 2) return;
+    this.addCombo();
+    const gain = (Math.round(dist * 18 / 10) * 10 + 100) * r.combo;
+    r.score += gain; r.tricks++;
+    if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
+    UI.popup(name, Math.round(dist) + ' M  +' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : ''));
+    AudioSys.play('trick', 1);
+    this.liveChallenges();
+  },
+  onGrindTick(m) { const r = this.run; if (!r) return; r.grind += m; r.comboT = Math.max(r.comboT, 1.2); },
+  onCrash(reason) {
+    const r = this.run; if (!r) return;
+    r.crashes++; r.combo = 1; r.comboT = 0; r.crashLog.push(reason + '@' + Math.round(player.s));
+    if (this.state === 'playing' && reason !== 'yeti') UI.popup(reason === 'landing' ? 'BAILED!' : 'WIPEOUT!', '', 'sketchy');
+  },
+  onOrb() {
+    const r = this.run; if (!r) return;
+    r.orbs++;
+    r.orbChain = r.orbChainT > 0 ? r.orbChain + 1 : 0; r.orbChainT = 0.9;
+    AudioSys.play('orb', r.orbChain);
+    if (r.orbs % 25 === 0) UI.popup(r.orbs + ' ORBS', '+' + fmt(r.orbs * SETTINGS.mistMoneyPerOrb) + ' MIST MONEY', 'info');
+    this.liveChallenges();
+  },
+  onRing() {
+    const r = this.run; if (!r) return;
+    r.rings++; r.score += 150 * r.combo; r.comboT = Math.max(r.comboT, 3.2);
+    AudioSys.play('ring'); Cam.boost = 1; UI.flash('fx-flash', 0.35, 0.35);
+    UI.popup('BOOST!', '+' + fmt(150 * r.combo), 'info');
+    this.liveChallenges();
+  },
+  // ---------- challenges ----------
+  runValue(c) { const r = this.run; return r ? (r[CH_FIELD[c.type]] || 0) : 0; },
+  liveChallenges() {
+    const r = this.run; if (!r) return;
+    r.speedKmh = r.maxSpeed * 3.6;
+    for (const id of save.daily.ids) {
+      const c = CH[id]; if (!c || save.daily.done[id] || r.toasted[id]) continue;
+      const prog = c.perRun ? Math.max(save.daily.prog[id] || 0, this.runValue(c)) : (save.daily.prog[id] || 0) + this.runValue(c);
+      if (prog >= c.target) { r.toasted[id] = true; UI.toast('CHALLENGE DONE', c.text + '  +' + c.reward); AudioSys.play('checkpoint'); }
+    }
+  },
+  finalizeChallenges() {
+    const r = this.run, out = [];
+    r.speedKmh = r.maxSpeed * 3.6;
+    for (const id of save.daily.ids) {
+      const c = CH[id]; if (!c || save.daily.done[id]) continue;
+      const v = this.runValue(c);
+      save.daily.prog[id] = c.perRun ? Math.max(save.daily.prog[id] || 0, v) : (save.daily.prog[id] || 0) + v;
+      if (save.daily.prog[id] >= c.target) { save.daily.done[id] = true; out.push(['Challenge: ' + c.text, '', c.reward]); }
+    }
+    return out;
+  },
+  checkMilestones(silent) {
+    const out = [];
+    for (const m of MILESTONES) {
+      if (save.milestones[m.id]) continue;
+      if (milestoneValue(m) >= m.target) {
+        save.milestones[m.id] = true; save.mm += m.reward; save.lifetimeMM += m.reward;
+        out.push(['Milestone: ' + m.text, '', m.reward]);
+        if (!silent) UI.toast('MILESTONE', m.text + '  +' + m.reward);
+      }
+    }
+    return out;
+  },
+  endRun(reason) {
+    const r = this.run; if (!r) return;
+    this.state = 'results';
+    this.slowmo = 0; this.timeScale = 1;
+    UI.showHUD(false); UI.show('s-pause', false); UI.show('s-settings', false);
+    AudioSys.silenceLoops(); Music.setIntensity(0);
+    const mode = this.mode;
+    const lines = [];
+    const E = runEarnings(r), mmDist = E.dist, mmOrbs = E.orbs, mmTricks = E.tricks, mmCk = E.ck;
+    lines.push(['Distance', fmt(r.dist) + ' m', mmDist]);
+    lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
+    lines.push(['Trick score', fmt(r.score), mmTricks]);
+    if (r.checkpoints) lines.push(['Checkpoints', r.checkpoints, mmCk]);
+    const ch = this.finalizeChallenges();
+    const prevBest = mode === 'free' ? save.best.free : save.best.yeti;
+    const newBest = r.dist > prevBest && r.dist > 100;
+    if (mode === 'free') save.best.free = Math.max(save.best.free, r.dist); else save.best.yeti = Math.max(save.best.yeti, r.dist);
+    save.best.score = Math.max(save.best.score, r.score);
+    save.best.speed = Math.max(save.best.speed, r.maxSpeed * 3.6);
+    save.stats.runs++; save.stats.misty5 += r.misty5; save.stats.tricks += r.tricks; save.stats.distance += r.dist; save.stats.orbs += r.orbs;
+    let total = mmDist + mmOrbs + mmTricks + mmCk;
+    for (const c of ch) { lines.push(c); total += c[2]; }
+    save.mm += total; save.lifetimeMM += total;
+    const ms = this.checkMilestones(true);
+    for (const m of ms) { lines.push(m); total += m[2]; }
+    persist();
+    const reason2 = reason === 'yeti' ? 'THE YETI GOT YOU' : 'RUN COMPLETE';
+    UI.showResults({ reason: reason2, dist: r.dist, lines, total, newBest, bestTrick: r.bestTrick, mode });
+    Cam.orbit = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
+  },
+  applyQualitySetting() {
+    const key = pickQualityKey(save.settings.quality);
+    if (key === Q.key) return;
+    setQualityRender(QUALITY[key]);
+    world.rebuildAll();
+    FX.rebuild();
+    const s = this.state === 'lobby' ? 0 : player.s;
+    world.update(s, 0); world.flush(s + 300);
+    UI.toast('GRAPHICS', QUALITY[key].label);
+  },
+  // ---------- per-state updates ----------
+  updateLobby(dt) {
+    const r = player.rig;
+    player.wave = Math.max(0, (player.wave || 0) - dt * 0.5);
+    r.root.position.copy(lobbySpot);
+    r.root.rotation.set(0, lobbyYaw + Math.sin(this.time * 0.4) * 0.06, 0);
+    r.air.rotation.set(0, 0, 0);
+    r.root.visible = true;
+    poseRig(r, { idle: true, wave: player.wave > 0.05 ? 1 : 0, speed: 0 }, dt);
+    Cam.lobby(dt);
+  },
+  updateCountdown(dt) {
+    this.countdown -= dt;
+    const n = Math.ceil(this.countdown);
+    if (n !== this.cdLast && n > 0) { this.cdLast = n; UI.center(String(n)); AudioSys.play('beep', 0); }
+    player.updateVisual(dt);
+    Cam.follow(dt, player);
+    if (this.countdown <= 0) {
+      this.state = 'playing';
+      UI.center('GO!'); AudioSys.play('beep', 1);
+      setTimeout(() => { if ($('h-center').textContent === 'GO!') UI.center(''); }, 700);
+      const t = trailDir(-6);
+      player.vel.set(t.fx * 7, 0, t.fz * 7);
+      if (this.mode === 'free') setTimeout(() => { if (this.state === 'playing') UI.popup('FREE RIDE', 'PAUSE (ESC / II) WHEN DONE TO COLLECT', 'info'); }, 900);
+    }
+  },
+  updatePlaying(dt, realDt) {
+    const r = this.run;
+    Input.read(player.input);
+    player.frameInput(dt);
+    const n = Math.max(1, Math.ceil(dt / (1 / 120)));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) { player.step(h); if (this.state !== 'playing') break; }
+    if (this.state !== 'playing') return;
+    player.updateVisual(dt);
+    const s = player.s;
+    r.dist = Math.max(r.dist, s);
+    r.maxSpeed = Math.max(r.maxSpeed, player.speed);
+    r.comboT -= dt;
+    if (r.comboT <= 0 && player.state !== 'grind' && player.state !== 'air') { r.comboT = 0; r.combo = 1; }
+    r.orbChainT -= dt;
+    // zones & checkpoints
+    const k = Math.floor(s / ZONE_LEN);
+    if (k !== r.lastZoneK && s > 2) {
+      r.lastZoneK = k;
+      const zt = zoneTypeOf(k);
+      UI.zone(ZONE_INFO[zt].name, ZONE_INFO[zt].color, k === 0 ? 'WELCOME TO' : 'ENTERING');
+    }
+    if (s >= r.nextCk) {
+      const km = Math.round(r.nextCk / 1000);
+      r.checkpoints++; r.nextCk += 1000;
+      UI.popup(km + ' KM', 'CHECKPOINT  +' + fmt(SETTINGS.mistMoneyPerCheckpoint) + ' MIST MONEY', 'info');
+      AudioSys.play('checkpoint');
+    }
+    if (!r.passedBest && r.best0 > 300 && r.dist > r.best0) { r.passedBest = true; UI.popup('NEW RECORD!', 'KEEP GOING', 'info'); AudioSys.play('checkpoint'); }
+    // yeti
+    yeti.record(s, player.pos.x);
+    if (yeti.enabled && !yeti.active && s > SETTINGS.yetiWakesAt) {
+      yeti.spawn(s);
+      UI.center('THE YETI IS AWAKE!', 'warn', 'DON\'T LET IT CATCH YOU');
+      setTimeout(() => { if ($('h-center').textContent.startsWith('THE YETI')) UI.center(''); }, 2600);
+      AudioSys.play('roar'); Cam.shake(0.45); UI.flash('fx-yeti', 0.9, 1.5);
+      FX.burst('roar', yeti.pos.x, yeti.pos.y, yeti.pos.z);
+    }
+    if (yeti.active) {
+      yeti.update(dt, player, player.speed);
+      r.yetiTime += dt;
+      const fxY = $('fx-yeti');
+      fxY.style.opacity = yeti.gap < 45 ? (0.25 + 0.45 * (1 - yeti.gap / 45)) * (0.75 + 0.25 * Math.sin(this.time * 9)) : 0;
+      Music.setIntensity(yeti.gap < 60 ? 2 : 1);
+      if (yeti.gap < 2.6) { this.startCaught(); return; }
+    }
+    r.speedKmh = r.maxSpeed * 3.6;
+    if ((Math.floor(this.time * 2) % 2) === 0) this.liveChallenges();
+    const E = runEarnings(r); r.mmLive = E.dist + E.orbs + E.tricks + E.ck;
+    // speed lines & audio
+    const sf = clamp((player.speed - 22) / 18, 0, 1);
+    $('fx-speed').style.opacity = (sf * 0.55 + Cam.boost * 0.4).toFixed(3);
+    const carve = clamp(Math.abs(player.turnRate) * player.speed / 35, 0, 1);
+    AudioSys.loops(player.speed, carve, player.grounded, player.state === 'grind');
+    FX.spray(player, dt);
+    const tr = ITEM[save.equip.trail];
+    if (tr && tr.look.kind !== 'none' && player.state !== 'crash') FX.trail(player, dt, tr.look.kind, tr.look.colors);
+    Cam.follow(realDt, player);
+    UI.hud(realDt, r, player);
+  },
+  startCaught() {
+    this.state = 'caught'; this.caughtT = 0;
+    yeti.mode = 'catch'; yeti.roarT = 2.2;
+    player.crash('yeti');
+    player.tumbleVel.set(0, 6, 0);
+    AudioSys.play('roar'); Cam.shake(0.9); UI.flash('fx-yeti', 1, 1.8);
+    $('fx-speed').style.opacity = 0;
+    UI.center('THE YETI GOT YOU!', 'warn');
+    AudioSys.silenceLoops();
+    Cam.orbit = yeti.yaw + Math.PI / 2;
+  },
+  updateCaught(dt) {
+    this.caughtT += dt;
+    player.crashStep(dt);
+    player.updateVisual(dt);
+    yeti.update(dt, player, 0);
+    _orbitP.set((yeti.pos.x + player.pos.x) / 2, Math.max(yeti.pos.y, player.pos.y), (yeti.pos.z + player.pos.z) / 2);
+    Cam.orbitAround(dt, _orbitP, 12, 4);
+    if (this.caughtT > 2.8) { $('fx-yeti').style.opacity = 0; this.endRun('yeti'); }
+  },
+  updateResults(dt) {
+    if (player.state === 'crash') { player.crashStep(dt); }
+    player.updateVisual(dt);
+    if (yeti.active) yeti.update(dt, player, 0);
+    Cam.orbitAround(dt, player.pos, 9, 3.2);
+  },
+  perfTick(dt) {
+    if (this.noPerf || (this.state !== 'playing' && this.state !== 'lobby')) return;
+    const P = this.perf;
+    P.acc += dt; P.n++;
+    if (P.acc < 1.5) return;
+    const fps = P.n / P.acc; P.acc = 0; P.n = 0;
+    if (fps < 40 && dynPR > 0.56) { dynPR = Math.max(0.55, dynPR - 0.1); renderer.setPixelRatio(Q.pr * dynPR); }
+    else if (fps > 57 && dynPR < 1) { dynPR = Math.min(1, dynPR + 0.05); renderer.setPixelRatio(Q.pr * dynPR); }
+    if (save.settings.quality === 'auto' && Q.key !== 'low' && dynPR <= 0.56 && fps < 34) {
+      P.low++;
+      if (P.low >= 2 && this.state === 'lobby') { setQualityRender(QUALITY.low); world.rebuildAll(); FX.rebuild(); world.update(0, 0); world.flush(200); dynPR = 0.9; renderer.setPixelRatio(Q.pr * dynPR); UI.toast('GRAPHICS', 'Switched to Performance mode for smoother skiing'); P.low = 0; }
+    } else P.low = 0;
+  },
+};
+
+// ---------- main loop ----------
+let lastT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const realDt = Math.min(0.05, Math.max(0.0001, (now - lastT) / 1000));
+  lastT = now;
+  Game.fps = lerp(Game.fps, 1 / realDt, 0.05);
+  Game.time += realDt;
+  Game.perfTick(realDt);
+  if (Game.slowmo > 0) { Game.slowmo -= realDt; Game.timeScale = damp(Game.timeScale, 0.32, 14, realDt); }
+  else Game.timeScale = damp(Game.timeScale, 1, 6, realDt);
+  const dt = realDt * Game.timeScale;
+  let fxDt = dt;
+  if (!Game.debugHold) switch (Game.state) {
+    case 'lobby': Game.updateLobby(realDt); break;
+    case 'countdown': Game.updateCountdown(realDt); break;
+    case 'playing': Game.updatePlaying(dt, realDt); break;
+    case 'caught': Game.updateCaught(dt); break;
+    case 'results': Game.updateResults(realDt); break;
+    case 'paused': fxDt = 0; break;
+    default: break;
+  }
+  const focusS = Game.state === 'lobby' ? 0 : player.s;
+  world.update(focusS, Game.state === 'playing' ? 3 : 6);
+  const fp = Game.state === 'lobby' ? lobbySpot : player.pos;
+  const snap = Q.shadows ? 124 / Q.shadows : 1;
+  const tx = Math.round(fp.x / snap) * snap, tz = Math.round(fp.z / snap) * snap;
+  sun.target.position.set(tx, fp.y, tz);
+  sun.position.set(tx + sunDir.x * 220, fp.y + sunDir.y * 220, tz + sunDir.z * 220);
+  sky.position.copy(camera.position);
+  backdrop.position.set(camera.position.x, camera.position.y - 70, camera.position.z);
+  sky.material.uniforms.uTime.value = Game.time;
+  MAT.orb.userData.uTime.value = Game.time;
+  const zoneMist = zoneAmount('canyon', Math.max(0, focusS));
+  scene.fog.density = preset.fogD * (1 + zoneMist * 0.9);
+  if (fxDt > 0) FX.update(fxDt, Game.time, focusS, zoneMist);
+  for (const ch of world.chunks.values()) for (const rg of ch.rings) if (rg.obj && rg.obj.visible) rg.obj.scale.setScalar(rg.r * (1 + Math.sin(Game.time * 4 + rg.s) * 0.04));
+  if (Game.state === 'lobby') { Preview.pump(2); Preview.renderLive(realDt); }
+  else if (Game.state === 'results') Preview.pump(1);
+  renderer.render(scene, camera);
+}
+
+// ---------- boot ----------
+const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
+function setLoad(f, tip) { $('load-fill').style.width = Math.round(f * 100) + '%'; if (tip) $('load-tip').textContent = tip; }
+const TIPS = ['Front flip + 540 spin = MISTY 5', 'Hold SPACE for a bigger pop', 'The Yeti follows your exact line', 'Tuck (↑) to go faster', 'Grab Mist orbs for Mist Money', 'New Item Shop drops every day at midnight', 'Hold SHIFT in the air to grab your skis'];
+async function boot() {
+  setLoad(0.05, 'Waking up the mountain…');
+  loadSave();
+  Q = QUALITY[pickQualityKey(save.settings.quality)];
+  try { initRenderer(); }
+  catch (e) { $('load-tip').textContent = 'Your browser could not start 3D graphics. Try Chrome or turn on hardware acceleration.'; throw e; }
+  initSkierGeo();
+  world.init();
+  FX.init();
+  player.init();
+  applyEquip(player.rig, save.equip);
+  yeti.build();
+  AudioSys.musicVol = save.settings.music; AudioSys.sfxVol = save.settings.sfx;
+  applyPreset(PRESETS.bluebird);
+  setLobby(-40, -3, LOBBY_ANG);
+  player.pos.copy(lobbySpot);
+  camera.position.set(lobbySpot.x - lobbyFwd.fx * 5, lobbySpot.y + 1.6, lobbySpot.z - lobbyFwd.fz * 5);
+  UI.init();
+  world.update(0, 0);
+  const total = Math.max(1, world.jobs.length);
+  let tipI = 0, lastTip = 0;
+  while (world.jobs.length) {
+    world.update(0, 28);
+    if (performance.now() - lastTip > 900) { lastTip = performance.now(); tipI++; }
+    setLoad(0.12 + 0.8 * (1 - world.jobs.length / total), TIPS[tipI % TIPS.length]);
+    await nextFrame();
+  }
+  Preview.init();
+  const sh = shopFor(dayIndex());
+  Preview.queue = [...sh.featured, ...sh.winter, ...sh.daily, ...ITEMS.filter((i) => !sh.featured.includes(i) && !sh.daily.includes(i) && !sh.winter.includes(i))];
+  setLoad(1, 'Ready!');
+  await nextFrame();
+  Game.toLobby('play');
+  UI.syncSettings();
+  $('s-loading').classList.add('hidden');
+  lastT = performance.now();
+  requestAnimationFrame(frame);
+  if (!save.welcomed) {
+    save.welcomed = true; persist();
+    if (SETTINGS.startingMistMoney > 0) setTimeout(() => UI.toast('WELCOME!', 'Here are ' + fmt(SETTINGS.startingMistMoney) + ' Mist Money to spend in the Item Shop'), 600);
+  }
+  setInterval(() => { if (UI.tab === 'shop' && !$('s-shop').classList.contains('hidden')) UI.tickShopTimer(); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && (Game.state === 'playing' || Game.state === 'countdown')) Game.togglePause(); });
+  Cloud.init().then(() => UI.syncSettings());
+  if (SITE) {
+    if (navigator.share) $('r-share').firstElementChild.textContent = 'SHARE';
+    if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) navigator.serviceWorker.register('../sw.js').catch(() => {});
+  }
+  window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
+    items: ITEMS, itemPrice, shopFor, applyEquip, ITEM,
+    setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
+    setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,
+    sim(sec, inp, auto) {
+      const steps = Math.round(sec * 60), dt = 1 / 60;
+      for (let i = 0; i < steps; i++) {
+        let ov = inp ? Object.assign({ x: 0, y: 0, jump: false, grab: false }, inp) : null;
+        if (auto) ov = Object.assign(ov || { x: 0, y: 0, jump: false, grab: false }, auto(player));
+        Input.override = ov;
+        if (Game.state === 'countdown') Game.updateCountdown(dt);
+        else if (Game.state === 'playing') Game.updatePlaying(dt, dt);
+        else if (Game.state === 'caught') Game.updateCaught(dt);
+        else break;
+        world.update(player.s, 40);
+        FX.update(dt, Game.time, player.s, 0);
+        Game.time += dt;
+      }
+      Input.override = null;
+    } };
+}
+boot();
