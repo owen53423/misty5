@@ -76,7 +76,7 @@ const fs = require('fs');
 const stop = (msg) => { process.stderr.write(msg + '\n'); process.exit(1); };
 const src = fs.readFileSync('game-settings.js', 'utf8') + '\n' + fs.readFileSync('game-items.js', 'utf8');
 let out;
-try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT, CREATOR_CODES, GUNS };')(); }
+try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT, CREATOR_CODES, GUNS, ADMINS: typeof ADMINS === "undefined" ? {} : ADMINS };')(); }
 catch (e) { stop('game-settings.js or game-items.js has a mistake: ' + e.message + '\n(A word that should be in quotes, like a colour or rarity, is a common cause.)'); }
 const ids = new Set();
 for (const i of out.ITEMS) {
@@ -87,6 +87,9 @@ for (const i of out.ITEMS) {
   if (!out.TYPE_MULT[i.type]) stop(who + ' has type "' + i.type + '". Use one of: ' + Object.keys(out.TYPE_MULT).join(', ') + '.');
   if (!i.look || typeof i.look !== 'object') stop(who + ' is missing its look: { ... } part.');
   ids.add(i.id);
+}
+for (const [k, v] of Object.entries(out.ADMINS || {})) {
+  if (typeof v !== 'string' || !/^([0-9a-fA-F]{64})?$/.test(v.trim())) stop('Admin ' + k + ' in game-settings.js has "' + v + '". Paste the whole PLAYER ID from the account screen (press COPY PLAYER ID), or leave the quotes empty.');
 }
 for (const [k, v] of Object.entries(out.CREATOR_CODES || {})) {
   if (typeof v === 'string' ? !ids.has(v) : !(typeof v === 'number' && v >= 0)) stop('Creator code ' + k + ' in game-settings.js gives "' + v + '". Use a number of Mist Money or an item id from game-items.js.');
@@ -160,7 +163,7 @@ SITE_HEAD = ('<meta name="description" content="Play Misty 5: a free 3D ski game
              '<meta name="theme-color" content="#13306e">\n<link rel="manifest" href="../manifest.webmanifest">\n'
              '<link rel="icon" type="image/png" sizes="64x64" href="../icons/favicon-64.png">\n'
              '<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">\n'
-             '<script>window.MISTY_SITE=true;window.__installEvt=null;window.addEventListener("beforeinstallprompt",function(e){'
+             '<script>window.MISTY_SITE=true;window.MISTY_REPO=' + json.dumps(os.environ.get('GITHUB_REPOSITORY', '')) + ';window.__installEvt=null;window.addEventListener("beforeinstallprompt",function(e){'
              'e.preventDefault();window.__installEvt=e;window.dispatchEvent(new Event("misty-installable"));});</script>')
 page = template.replace('<!--__FONTS__-->', LOCAL_FONTS).replace('<!--__SITEHEAD__-->', SITE_HEAD).replace('/*__GAME__*/', game_js)
 page = page.replace('<title>Misty 5</title>', '<title>Play Misty 5 · Free 3D Ski Game</title>')

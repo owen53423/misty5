@@ -55,3 +55,13 @@ const CREATOR_CODES = {
   DOG53: 400000,
   OWENISTHEBEST: 'o_rainbow',
 };
+
+// ---- Admins ----
+// Admins get the ★ ADMIN PANEL (free Mist Money, every item, cheats) and a gold
+// ★ name in parties that nobody can fake.
+// It goes by PLAYER ID, not just the username, because anyone can make an account
+// with the same username and a different password. To turn it on: log in, open
+// the account screen, press COPY PLAYER ID and paste it between the quotes.
+const ADMINS = {
+  owenisthebest: '',
+};

@@ -223,7 +223,7 @@ const Game = {
       AudioSys.play(t.result === 'sketchy' ? 'sketchy' : 'trick', Math.min(3, Math.floor(pts / 450)));
       if (t.result === 'clean') FX.burst('trick', p.x, p.y, p.z);
     }
-    if (t.result === 'clean' && (t.spinDeg >= 360 || nf > 0)) { const sp = player.vel.length(); if (sp > 1) player.vel.multiplyScalar(Math.min(MAX_SPEED, sp + 2.5) / sp); }
+    if (t.result === 'clean' && (t.spinDeg >= 360 || nf > 0)) { const sp = player.vel.length(); if (sp > 1) player.vel.multiplyScalar(Math.min(MAX_SPEED * Admin.speedMul(), sp + 2.5) / sp); }
     this.liveChallenges();
   },
   onRailDone(name, dist) {
@@ -563,7 +563,7 @@ const Game = {
 // Battle scoreboard: you plus the bots (on your own) or your party
 function battleBoard() {
   const r = Game.run || { elims: 0, deaths: 0 };
-  const rows = [{ name: Net.inParty() ? Net.name() : 'YOU', elims: r.elims, deaths: r.deaths, me: true, done: true }];
+  const rows = [{ name: Net.inParty() ? Net.displayName() : Account.isAdmin() ? '★ YOU' : 'YOU', elims: r.elims, deaths: r.deaths, me: true, done: true }];
   for (const b of Bots.list) rows.push({ name: b.name, elims: b.elims, deaths: b.deaths, done: true });
   for (const [id, p] of Net.peers) { const e = Net.ends.get(id); rows.push({ name: p.name, elims: e ? e.elims : p.elims || 0, deaths: e ? e.deaths : p.deaths || 0, done: !!e }); }
   rows.sort((a, b) => b.elims - a.elims || a.deaths - b.deaths || (b.me ? 1 : 0) - (a.me ? 1 : 0));
@@ -679,7 +679,7 @@ async function boot() {
     if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) navigator.serviceWorker.register('../sw.js').catch(() => {});
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
-    items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
+    items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,

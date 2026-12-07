@@ -57,6 +57,28 @@ const Account = {
   remember() { try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ u: this.user, k: hexOf(this.sk), a: hexOf(this.aesRaw) })); } catch (e) { /* ignore */ } },
   clearKeys() { this.user = ''; this.sk = null; this.pk = ''; this.aes = null; this.aesRaw = null; },
   setStatus(s) { this.status = s; UI.refreshAccount(); },
+  // ---------- admins (ADMINS in game-settings.js) ----------
+  // the admin name whose PLAYER ID matches this account, or ''
+  adminName() {
+    if (!this.pk || this.verifying) return '';
+    for (const [name, id] of Object.entries(ADMINS)) if (String(id || '').trim().toLowerCase() === this.pk) return name;
+    return '';
+  },
+  isAdmin() { return this.loggedIn() && !!this.adminName(); },
+  // logged in with a username from the admin list that has no PLAYER ID yet
+  adminSetupPending() {
+    if (!this.loggedIn() || this.isAdmin()) return '';
+    for (const [name, id] of Object.entries(ADMINS)) if (this.normUser(name) === this.user && !String(id || '').trim()) return name;
+    return '';
+  },
+  async sha(text) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); },
+  async signText(text) { const { schnorr } = await this.kit(); return hexOf(await schnorr.signAsync(await this.sha(text), this.sk)); },
+  async verifyText(pk, text, sig) {
+    try { const { schnorr } = await this.kit(); return await schnorr.verifyAsync(bytesOf(sig), await this.sha(text), bytesOf(pk)); }
+    catch (e) { return false; }
+  },
+  // tell the party and the screens when who-we-are changes
+  changed() { UI.refreshAccount(); if (Net.inParty()) Net.sendHello(); },
   // ---------- on startup: stay logged in and sync ----------
   async init() {
     if (!this.available()) { UI.refreshAccount(); return; }
@@ -65,6 +87,7 @@ const Account = {
     if (!d || !d.u || !d.k || !d.a) { UI.refreshAccount(); return; }
     try { await this.setKeys(d.u, bytesOf(d.k), bytesOf(d.a)); } catch (e) { this.clearKeys(); UI.refreshAccount(); return; }
     this.setStatus('Syncing…');
+    this.changed();
     const remote = await this.pull();
     if (remote === undefined) { this.setStatus('Offline: saving on this device for now'); return; }
     if (remote && remote.updatedAt > save.updatedAt) { this.adopt(remote, false); this.setStatus('Synced ✓'); }
@@ -88,6 +111,7 @@ const Account = {
     this.remember();
     if (remote) this.adopt(remote, wasGuest && !isFreshSave(save));
     else { save.updatedAt = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+    this.changed();
     const pushed = await this.push();
     return { ok: true, created: !remote, pushed };
   },

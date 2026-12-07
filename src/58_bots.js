@@ -84,7 +84,7 @@ const Bots = {
         }
         // rubber band around the player
         const target = player.s + b.offS + Math.sin(Game.time * 0.23 + b.seed) * 12;
-        const want = clamp(player.speed + (target - b.s) * 0.45, 6, MAX_SPEED * 0.97);
+        const want = clamp(player.speed + (target - b.s) * 0.45, 6, MAX_SPEED * Admin.speedMul() * 0.97);
         b.v = approach(b.v, want, 9 * dt);
         b.s += b.v * dt;
         // weave across the run and steer around trees and rocks

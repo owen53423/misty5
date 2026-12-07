@@ -99,9 +99,10 @@ const player = {
     if (vn < 0) this.vel.addScaledVector(n, -vn);
     _A.set(0, -G, 0); _A.addScaledVector(n, -_A.dot(n));
     const N = G * n.y;
-    const mu = brake ? 0.16 : tuck ? 0.032 : 0.045;
+    const sm = Admin.speedMul();
+    const mu = (brake ? 0.16 : tuck ? 0.032 : 0.045) * (sm > 1 ? 0.6 : 1);
     if (spd > 0.05) _A.addScaledVector(this.vel, -mu * N / spd);
-    const kd = brake ? 0.009 : tuck ? 0.0016 : 0.0040;
+    const kd = (brake ? 0.009 : tuck ? 0.0016 : 0.0040) / (sm * sm);
     _A.addScaledVector(this.vel, -kd * spd);
     const vf = this.vel.dot(_F);
     const axis = (vf >= -0.3 || spd < 1.5) ? 1 : -1;
@@ -120,7 +121,7 @@ const player = {
       const side = Math.sin(ang);
       const loss = 0.02 * rot + side * side * (brake ? 2.4 : 1.0) * dt;
       const ns = Math.max(0, s2 * (1 - loss) - (brake ? 6.5 * dt : 0));
-      this.vel.copy(_D).multiplyScalar(Math.min(ns, MAX_SPEED));
+      this.vel.copy(_D).multiplyScalar(Math.min(ns, MAX_SPEED * sm));
     }
     this.pos.addScaledVector(this.vel, dt);
     const gh = groundH(this.pos.x, this.pos.z);
@@ -158,7 +159,7 @@ const player = {
   airStep(dt) {
     const inp = this.input;
     this.airT += dt;
-    this.vel.y -= G * dt;
+    this.vel.y -= G * Admin.gravMul() * dt;
     const spd = this.vel.length();
     this.vel.multiplyScalar(1 - 0.0011 * spd * dt);
     const hl = Math.hypot(this.vel.x, this.vel.z) || 1;
@@ -264,7 +265,7 @@ const player = {
   grindStep(dt) {
     const r = this.rail, inp = this.input;
     this.railSpeed += (-G * r.dy - 0.6) * dt;
-    this.railSpeed = clamp(this.railSpeed, 4, MAX_SPEED);
+    this.railSpeed = clamp(this.railSpeed, 4, MAX_SPEED * Admin.speedMul());
     this.railT += this.railSpeed * dt; this.railDist += this.railSpeed * dt;
     const top = r.type === 'box' ? 0.02 : 0.06;
     this.pos.set(r.ax + r.dx * this.railT, r.ay + r.dy * this.railT + top, r.az + r.dz * this.railT);
@@ -383,7 +384,7 @@ const player = {
             r.passed = true;
             if (r.obj) r.obj.visible = false;
             const sp = this.vel.length();
-            if (sp > 0.1) this.vel.multiplyScalar(Math.min(MAX_SPEED, sp + 7) / sp);
+            if (sp > 0.1) this.vel.multiplyScalar(Math.min(MAX_SPEED * Admin.speedMul(), sp + 7) / sp);
             FX.burst('ring', r.x, r.y, r.z, { r: r.r, lx: r.fz, lz: -r.fx });
             Game.onRing();
           }

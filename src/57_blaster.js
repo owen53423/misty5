@@ -18,7 +18,7 @@ const BLAST = {
   },
   reset() {
     this.shots.length = 0; this.cd = 0; this.mesh.count = 0; this.burstLeft = 0;
-    const g = this.look().gun;
+    const g = Admin.startGun() || this.look().gun;
     this.startGun = GUNS[g] ? g : 'pistol';
     this.gunKey = this.startGun; this.ammo = 0;
   },
@@ -48,7 +48,7 @@ const BLAST = {
     this.cd = 1 / Math.max(0.3, rate);
     if (G.burst) { this.burstLeft = G.pellets - 1; this.burstT = 0.07; this.shoot(G, 1); }
     else this.shoot(G, G.pellets);
-    if (G.ammo) {
+    if (G.ammo && !Admin.infAmmo()) {
       this.ammo--;
       if (this.ammo <= 0) {
         const back = GUNS[this.startGun].name;

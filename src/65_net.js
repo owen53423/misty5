@@ -34,7 +34,8 @@ const Net = {
     let lib;
     try { lib = await this.load(); } catch (e) { return { ok: false, msg: 'Could not load multiplayer. Check your internet connection.' }; }
     try {
-      this.room = lib.joinRoom({ appId: 'misty5.' + location.host, password: 'misty5-party-' + code, maxUsers: PARTY_MAX }, 'party-' + code);
+      // 10 signalling relays (the library's first 5 plus 5 more) so a few being down doesn't stop parties
+      this.room = lib.joinRoom({ appId: 'misty5.' + location.host, password: 'misty5-party-' + code, maxUsers: PARTY_MAX, relayConfig: { redundancy: 10 } }, 'party-' + code);
     } catch (e) { this.room = null; return { ok: false, msg: 'Multiplayer does not work in this browser' }; }
     this.code = code; this.isHost = !!host; this.joinedAt = Date.now(); this.ends.clear();
     const R = this.room;
@@ -56,7 +57,22 @@ const Net = {
     UI.refreshParty();
   },
   send(act, data, target) { if (!this.acts) return; this.acts[act].send(data, target ? { target } : undefined).catch(() => {}); },
-  hello() { return { n: this.name(), eq: save.equip, h: this.isHost ? 1 : 0, j: this.joinedAt, s: Game.state === 'lobby' ? 'lobby' : 'run' }; },
+  hello() { return { n: this.name(), eq: save.equip, h: this.isHost ? 1 : 0, j: this.joinedAt, s: Game.state === 'lobby' ? 'lobby' : 'run', a: Account.isAdmin() ? Account.pk : undefined }; },
+  // what other players call me (admins show their admin name)
+  displayName() { return Account.isAdmin() ? '★ ' + Account.adminName().toUpperCase() : this.name(); },
+  // someone says they're an admin: make them prove it by signing a random challenge
+  checkAdmin(id, pr, pk) {
+    if (typeof pk !== 'string' || !/^[0-9a-f]{64}$/.test(pk)) {
+      if (pr.admin || pr.adminPk) { pr.admin = ''; pr.adminPk = ''; pr.admNonce = ''; pr.name = pr.baseName || pr.name; this.makeTag(pr); UI.refreshParty(); }
+      return;
+    }
+    if (pr.adminPk === pk) return;
+    const known = Object.entries(ADMINS).find(([, v]) => String(v || '').trim().toLowerCase() === pk);
+    if (!known) return;
+    pr.adminPk = pk; pr.admin = '';
+    pr.admNonce = hexOf(crypto.getRandomValues(new Uint8Array(16)));
+    this.sendEvent({ k: 'admq', n: pr.admNonce }, id);
+  },
   sendHello(target) { this.send('hi', this.hello(), target); },
   sendEvent(d, target) { this.send('ev', d, target); },
   sendLobby(target) { if (this.isHost) this.sendEvent({ k: 'lobby', map: MAP.id, mode: Game.mode, w: Game.weather }, target); },
@@ -78,7 +94,10 @@ const Net = {
       if (this.isHost) this.sendLobby(id);
       UI.toast('PARTY', name + ' joined');
     } else if (JSON.stringify(pr.eq) !== JSON.stringify(eq)) { pr.eq = eq; applyEquip(pr.rig, eq); }
-    if (pr.name !== name || !pr.tag) { pr.name = name; this.makeTag(pr); }
+    pr.baseName = name;
+    const shown = pr.admin ? '★ ' + pr.admin.toUpperCase() : name;
+    if (pr.name !== shown || !pr.tag) { pr.name = shown; this.makeTag(pr); }
+    this.checkAdmin(id, pr, d.a);
     pr.host = !!d.h; pr.joinedAt = typeof d.j === 'number' ? d.j : 0;
     if (d.s === 'lobby' || d.s === 'run') pr.mode = d.s;
     pr.lastT = performance.now() / 1000;
@@ -110,7 +129,26 @@ const Net = {
         break;
       case 'hit': Game.damagePlayer(+d.dmg || 1, pr.name, id, null); break;
       case 'elim': if (Game.mode === 'battle' && Game.state === 'playing') Game.onElim(pr.name); break;
-      case 'feed': if (Game.mode === 'battle' && Game.state === 'playing' && typeof d.a === 'string' && d.a.toUpperCase() !== this.name().toUpperCase()) UI.feed(d.a.slice(0, 24), pr.name); break;
+      case 'admq':
+        if (Account.isAdmin() && typeof d.n === 'string' && /^[0-9a-f]{32}$/.test(d.n)) Account.signText('misty5-admin:' + d.n).then((s) => this.sendEvent({ k: 'adms', s }, id)).catch(() => {});
+        break;
+      case 'adms': {
+        const nonce = pr.admNonce, pk = pr.adminPk;
+        if (!nonce || !pk || typeof d.s !== 'string' || !/^[0-9a-f]{128}$/.test(d.s)) break;
+        pr.admNonce = '';
+        Account.verifyText(pk, 'misty5-admin:' + nonce, d.s).then((ok) => {
+          if (!ok || pr.adminPk !== pk || this.peers.get(id) !== pr) return;
+          const known = Object.entries(ADMINS).find(([, v]) => String(v || '').trim().toLowerCase() === pk);
+          if (!known) return;
+          pr.admin = known[0];
+          pr.name = '★ ' + pr.admin.toUpperCase();
+          this.makeTag(pr);
+          UI.toast('PARTY', pr.name + ' (ADMIN) is in your party');
+          UI.refreshParty();
+        });
+        break;
+      }
+      case 'feed': if (Game.mode === 'battle' && Game.state === 'playing' && typeof d.a === 'string' && d.a.toUpperCase() !== this.name().toUpperCase() && d.a.toUpperCase() !== this.displayName().toUpperCase()) UI.feed(d.a.slice(0, 24), pr.name); break;
       case 'fire':
         if (Array.isArray(d.o) && Array.isArray(d.d) && Game.state !== 'lobby') {
           const G = GUNS[d.g] || GUNS.pistol, L = { shot: d.sh === 'snowball' ? 'snowball' : 'bolt', bolt: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff' };
@@ -192,7 +230,8 @@ const Net = {
     if (pr.tag) { pr.rig.root.remove(pr.tag); pr.tag.material.map.dispose(); pr.tag.material.dispose(); }
     const c = makeCanvas(256, 64), g = c.getContext('2d');
     g.fillStyle = 'rgba(4,10,30,0.7)'; g.beginPath(); if (g.roundRect) g.roundRect(4, 8, 248, 48, 18); else g.rect(4, 8, 248, 48); g.fill();
-    g.fillStyle = '#ffffff'; g.font = '800 26px Nunito, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (pr.admin) { g.strokeStyle = '#ffd23f'; g.lineWidth = 4; g.stroke(); }
+    g.fillStyle = pr.admin ? '#ffd23f' : '#ffffff'; g.font = '800 26px Nunito, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(pr.name, 128, 33, 236);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));

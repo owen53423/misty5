@@ -242,6 +242,27 @@ const UI = {
     $('ac-create').addEventListener('click', () => doLogin(true));
     $('ac-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(false); });
     $('ac-sync').addEventListener('click', async () => { AudioSys.play('click'); await Account.push(); });
+    $('ac-copyid').addEventListener('click', () => {
+      AudioSys.play('click');
+      const id = Account.pk, msg = $('ac-msg');
+      const shown = () => { msg.style.color = '#cfe0ff'; msg.textContent = 'Your Player ID: ' + id; };
+      try { navigator.clipboard.writeText(id).then(() => { this.toast('PLAYER ID COPIED', 'Paste it where you need it'); msg.style.color = '#a7f3d0'; msg.textContent = 'Copied! It starts with ' + id.slice(0, 8) + '.'; }, shown); }
+      catch (e) { shown(); }
+    });
+    // admin panel
+    const openAdmin = () => { if (!Account.isAdmin()) return; AudioSys.init(); AudioSys.play('click'); this.show('s-account', false); this.openAdmin(); };
+    $('btn-admin').addEventListener('click', openAdmin);
+    $('ac-admin').addEventListener('click', openAdmin);
+    $('ad-close').addEventListener('click', () => { AudioSys.play('click'); this.show('s-admin', false); });
+    document.querySelectorAll('[data-admm]').forEach((bt) => bt.addEventListener('click', () => {
+      const n = +bt.dataset.admm;
+      if (Admin.addMoney(n)) { AudioSys.play('buy'); this.adminMsg('+' + fmt(n) + ' Mist Money. You have ' + fmt(save.mm) + ' now.'); }
+    }));
+    $('ad-items').addEventListener('click', () => { const n = Admin.unlockAll(); AudioSys.play('buy'); this.adminMsg(n ? 'Unlocked ' + n + ' items. Every skin is in your Locker.' : 'You already own every item.'); });
+    $('ad-pass').addEventListener('click', () => { if (Admin.maxPass()) { AudioSys.play('buy'); this.adminMsg('Battle Pass maxed: all ' + PASS.tiers.length + ' tiers unlocked.'); } });
+    document.querySelectorAll('[data-adcheat]').forEach((bt) => bt.addEventListener('click', () => {
+      const k = bt.dataset.adcheat; Admin[k] = !Admin[k]; AudioSys.play('click'); this.refreshAdmin();
+    }));
     $('ac-logout').addEventListener('click', async () => {
       AudioSys.play('click');
       const msg = $('ac-msg'); msg.style.color = '#cfe0ff'; msg.textContent = 'Saving and logging out…';
@@ -537,7 +558,7 @@ const UI = {
     }
     const G = BLAST.gun();
     $('h-gunname').textContent = G.name;
-    $('h-ammo').textContent = G.ammo ? BLAST.ammo : '∞';
+    $('h-ammo').textContent = G.ammo && !Admin.infAmmo() ? BLAST.ammo : '∞';
     $('h-gun').classList.toggle('boxgun', !!G.ammo);
     if (Net.inParty() || (battle && Bots.list.length)) {
       this.partyT = (this.partyT || 0) - 0.066;
@@ -725,11 +746,49 @@ const UI = {
     this.show('btn-account', Account.available());
     const inn = Account.loggedIn();
     b.classList.toggle('in', inn);
-    $('acct-label').textContent = inn ? '☁ ' + Account.user.toUpperCase() : 'LOG IN';
+    const adm = Account.isAdmin();
+    b.classList.toggle('admin', adm);
+    $('acct-label').textContent = inn ? '☁ ' + Account.user.toUpperCase() + (adm ? ' ★' : '') : 'LOG IN';
+    this.show('btn-admin', adm);
     this.show('ac-out', !inn); this.show('ac-in', inn);
-    if (inn) { $('ac-name').textContent = Account.user.toUpperCase(); $('ac-status').textContent = Account.status || 'Progress saves to your account automatically.'; }
+    if (inn) {
+      $('ac-name').textContent = Account.user.toUpperCase() + (adm ? ' ★' : '');
+      $('ac-status').textContent = Account.status || 'Progress saves to your account automatically.';
+      $('ac-id').textContent = Account.pk.slice(0, 8) + '…' + Account.pk.slice(-6);
+      const pending = Account.adminSetupPending();
+      this.show('ac-adminhint', !!pending);
+      if (pending) {
+        $('ac-adminuser').textContent = pending;
+        const link = $('ac-editlink'), repo = window.MISTY_REPO;
+        link.classList.toggle('hidden', !repo);
+        if (repo) link.href = 'https://github.com/' + repo + '/edit/main/game-settings.js';
+      }
+      this.show('ac-admin', adm);
+    }
+    if (!adm && !$('s-admin').classList.contains('hidden')) this.show('s-admin', false);
     $('cloud-note').textContent = inn ? 'Logged in as ' + Account.user.toUpperCase() + '. Progress saves to your account.' : Cloud.ref ? 'Progress syncs to your Claude account.' : 'Progress saves in this browser. Log in to keep it on any device.';
   },
+  // ---------- admin panel ----------
+  openAdmin() {
+    $('ad-msg').textContent = '';
+    const box = $('ad-guns'); box.innerHTML = '';
+    const opts = [['', 'MY BLASTER']].concat(Object.keys(GUNS).map((k) => [k, GUNS[k].name]));
+    for (const [k, label] of opts) {
+      const bt = el('button', 'chip', label); bt.dataset.gun = k;
+      bt.addEventListener('click', () => { Admin.gun = k; AudioSys.play('click'); this.refreshAdmin(); });
+      box.appendChild(bt);
+    }
+    this.show('s-admin', true);
+    this.refreshAdmin();
+  },
+  refreshAdmin() {
+    if ($('s-admin').classList.contains('hidden')) return;
+    $('ad-who').textContent = 'Logged in as ' + Account.user.toUpperCase() + ' · ' + fmt(save.mm) + ' Mist Money';
+    document.querySelectorAll('[data-adcheat]').forEach((bt) => bt.classList.toggle('active', !!Admin[bt.dataset.adcheat]));
+    document.querySelectorAll('#ad-guns .chip').forEach((bt) => bt.classList.toggle('active', bt.dataset.gun === Admin.gun));
+    $('ad-paused').classList.toggle('hidden', Admin.cheats());
+  },
+  adminMsg(t) { const m = $('ad-msg'); m.style.color = '#a7f3d0'; m.textContent = t; this.refreshAdmin(); },
   // ---------- party ----------
   openParty() {
     if (!Net.available()) { this.toast('PARTY', 'Multiplayer works on the Misty 5 website'); return; }
@@ -750,8 +809,8 @@ const UI = {
     if (!inP) return;
     $('pt-codev').textContent = Net.code;
     const list = $('pt-members'); list.innerHTML = '';
-    const rows = [{ name: Net.name() + ' (you)', lead: Net.isHost }].concat([...Net.peers.values()].map((p) => ({ name: p.name, lead: p.host })));
-    for (const m of rows) { const row = el('div', 'pt-mem'); row.appendChild(el('span', null, m.name)); row.appendChild(el('span', m.lead ? 'lead' : '', m.lead ? 'LEADER' : '')); list.appendChild(row); }
+    const rows = [{ name: Net.displayName() + ' (you)', lead: Net.isHost, admin: Account.isAdmin() }].concat([...Net.peers.values()].map((p) => ({ name: p.name, lead: p.host, admin: !!p.admin })));
+    for (const m of rows) { const row = el('div', 'pt-mem' + (m.admin ? ' admin' : '')); row.appendChild(el('span', null, m.name)); row.appendChild(el('span', m.lead ? 'lead' : '', m.lead ? 'LEADER' : '')); list.appendChild(row); }
     $('pt-status').textContent = Net.peers.size === 0 ? 'Waiting for friends… Tell them the code! It can take a few seconds to connect.'
       : Net.isHost ? 'You are the leader: pick the map and mode, then press DROP IN to start everyone at once.' : 'Waiting for the leader to drop in.';
   },

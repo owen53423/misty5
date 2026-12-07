@@ -32,6 +32,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | `src/58_bots.js` | The computer skiers in Battle mode |
 | `src/65_net.js` | Multiplayer parties |
 | `src/66_account.js` | Logging in to keep progress on other devices |
+| `src/67_admin.js` | Admin powers and cheats |
 | `src/10_terrain.js` | The mountain: slopes, jumps, rails, trees and zones |
 | `src/90_main.js` | Scoring, Mist Money payouts, the camera |
 | `src/70_ui.js` | The menus, Item Shop screen and Locker |
@@ -47,6 +48,7 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 - **Creator codes:** in `game-settings.js`, add a line inside `CREATOR_CODES` like `MYCODE: 1000,` for Mist Money, or `MYCODE: 'o_rainbow',` to give an item (use its `id` from `game-items.js`). Each player can use each code once.
 - **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
 - **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
+- **Admins:** `ADMINS` in `game-settings.js`. Log in to the game, open the account screen, press COPY PLAYER ID and paste it between the quotes next to the username. That account gets the ★ ADMIN PANEL (Mist Money, every item, max Battle Pass, cheats) and a gold ★ name in parties. It has to be the Player ID: anyone can make an account with the same username and a different password, and they won't be admin.
 - **Battle Pass price:** `battlePassPrice` in `game-settings.js`. Rewards are in `src/62_pass.js`.
 - **Mist Token odds:** `mistTokenChance` in `game-settings.js` (100000 means 1 in 100,000 orbs). Set it to 5 to test it, then put it back.
 - **The Vault skin:** the item with `always: true` in `game-items.js`. Its price comes from the `ultra` rarity.
