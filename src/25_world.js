@@ -80,7 +80,10 @@ const world = {
       else if (o.isMesh || o.isPoints) { if (!o.userData.sharedGeo && o.geometry) o.geometry.dispose(); }
     });
     if (ch.bannerTex) ch.bannerTex.dispose();
-    for (const seg of segsForRange(ch.s0, ch.s1)) for (const o of seg.orbs) if (o.ch === ch) { o.ch = null; o.i = -1; }
+    for (const seg of segsForRange(ch.s0, ch.s1)) {
+      for (const o of seg.orbs) if (o.ch === ch) { o.ch = null; o.i = -1; o.tobj = null; }
+      if (seg.balloons) for (const b of seg.balloons) if (b.ch === ch) { b.ch = null; b.i = -1; }
+    }
     this.chunks.delete(ch.c);
     const j = this.jobs.indexOf(ch);
     if (j >= 0) this.jobs.splice(j, 1);
@@ -99,7 +102,7 @@ const world = {
     const segs = segsForRange(ch.s0, ch.s1);
     if (ch.stage === 1) { buildTerrainMesh(ch); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     if (ch.stage === 2) { buildTreeMesh(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
-    if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
+    if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildBalloonMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     buildKickersAndRails(ch, segs);
     buildArches(ch, segs);
     if (ch.c === 0) buildStartArea(ch);
@@ -108,12 +111,20 @@ const world = {
     return true;
   },
   resetForRun() {
-    for (const seg of segCache.values()) { for (const o of seg.orbs) o.taken = false; for (const r of seg.rings) r.passed = false; }
+    for (const seg of segCache.values()) {
+      for (const o of seg.orbs) { o.taken = false; o.token = rollToken(); }
+      for (const r of seg.rings) r.passed = false;
+      if (seg.balloons) for (const b of seg.balloons) b.popped = false;
+    }
     for (const ch of this.chunks.values()) {
       if (!ch.ready) continue;
       const segs = segsForRange(ch.s0, ch.s1);
       if (ch.orbMesh) { ch.group.remove(ch.orbMesh, ch.orbHalo); ch.orbMesh.dispose(); ch.orbHalo.geometry.dispose(); ch.orbMesh = ch.orbHalo = null; }
+      for (const t of ch.tokens || []) ch.group.remove(t);
+      ch.tokens = [];
       buildOrbMesh(ch, segs);
+      if (ch.balloonMesh) { ch.group.remove(ch.balloonMesh); ch.balloonMesh.dispose(); ch.balloonMesh = null; }
+      buildBalloonMesh(ch, segs);
       for (const r of ch.rings) { r.obj.visible = true; r.obj.scale.setScalar(r.r); }
     }
   },
@@ -261,9 +272,11 @@ function buildOrbMesh(ch, segs) {
   if (!list.length) return;
   const mesh = new THREE.InstancedMesh(GEO.orb, MAT.orb, list.length);
   const hp = new Float32Array(list.length * 3);
+  ch.tokens = ch.tokens || [];
   list.forEach((o, i) => {
-    o.ch = ch; o.i = i;
-    if (o.taken) { mesh.setMatrixAt(i, ZERO_M4); hp[i * 3 + 1] = -1e5; }
+    o.ch = ch; o.i = i; o.tobj = null;
+    if (o.token && !o.taken) { o.tobj = makeTokenObj(o); ch.tokens.push(o.tobj); ch.group.add(o.tobj); }
+    if (o.taken || o.token) { mesh.setMatrixAt(i, ZERO_M4); hp[i * 3 + 1] = -1e5; }
     else { _m4.makeTranslation(o.x, o.y, o.z); mesh.setMatrixAt(i, _m4); hp[i * 3] = o.x; hp[i * 3 + 1] = o.y; hp[i * 3 + 2] = o.z; }
   });
   mesh.instanceMatrix.needsUpdate = true;
@@ -288,12 +301,82 @@ function buildOrbMesh(ch, segs) {
   ch.group.add(mesh, halo);
 }
 function hideOrb(o) {
+  if (o.tobj) { o.tobj.visible = false; o.tobj = null; }
   const ch = o.ch;
   if (!ch || !ch.orbMesh) return;
   ch.orbMesh.setMatrixAt(o.i, ZERO_M4);
   ch.orbMesh.instanceMatrix.needsUpdate = true;
   const a = ch.orbHalo.geometry.attributes.position;
   a.setY(o.i, -1e5); a.needsUpdate = true;
+}
+// ---------------- Mist Token (a spinning gold coin with a light beam you can see from far away) ----------------
+let tokenGeo = null, tokenMats = null;
+function makeTokenObj(o) {
+  if (!tokenGeo) {
+    tokenGeo = {
+      coin: new THREE.CylinderGeometry(0.62, 0.62, 0.14, 32).rotateX(Math.PI / 2),
+      rim: new THREE.TorusGeometry(0.64, 0.07, 10, 36),
+      emblem: new THREE.TorusGeometry(0.3, 0.075, 8, 24, Math.PI * 1.3),
+      beam: new THREE.CylinderGeometry(0.42, 0.42, 80, 16, 1, true).translate(0, 40, 0),
+    };
+    tokenMats = {
+      coin: new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.9, roughness: 0.22, emissive: 0x5b2bd6, emissiveIntensity: 0.35 }),
+      rim: new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0xa855f7, emissiveIntensity: 1.4, roughness: 0.3 }),
+      beam: new THREE.MeshBasicMaterial({ color: 0xc9a8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    };
+  }
+  const g = new THREE.Group(), spin = new THREE.Group();
+  const coin = new THREE.Mesh(tokenGeo.coin, tokenMats.coin), rim = new THREE.Mesh(tokenGeo.rim, tokenMats.rim);
+  const em1 = new THREE.Mesh(tokenGeo.emblem, tokenMats.rim), em2 = new THREE.Mesh(tokenGeo.emblem, tokenMats.rim);
+  em1.position.z = 0.08; em1.rotation.z = -0.5; em2.position.z = -0.08; em2.rotation.z = -0.5;
+  spin.add(coin, rim, em1, em2);
+  const beam = new THREE.Mesh(tokenGeo.beam, tokenMats.beam);
+  g.add(spin, beam);
+  for (const m of [coin, rim, em1, em2, beam]) { m.userData.sharedGeo = true; }
+  coin.castShadow = true;
+  g.position.set(o.x, o.y + 0.35, o.z);
+  g.userData.spin = spin;
+  return g;
+}
+function animateTokens(dt, time) {
+  if (tokenMats) tokenMats.beam.opacity = 0.22 + 0.12 * Math.sin(time * 3);
+  for (const ch of world.chunks.values()) if (ch.tokens) for (const t of ch.tokens) if (t.visible) { t.userData.spin.rotation.y += dt * 2.6; t.userData.spin.position.y = Math.sin(time * 2.2) * 0.15; }
+}
+
+// ---------------- Balloon targets ----------------
+let balloonMat = null;
+function buildBalloonMesh(ch, segs) {
+  const list = [];
+  for (const seg of segs) if (seg.balloons) for (const b of seg.balloons) if (b.s >= ch.s0 && b.s < ch.s1) list.push(b);
+  if (!list.length) return;
+  if (!GEO.balloon) { GEO.balloon = new THREE.SphereGeometry(0.75, 14, 10); GEO.balloon.scale(1, 1.22, 1); }
+  if (!balloonMat) {
+    balloonMat = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.05 });
+    balloonMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = MAT.orb.userData.uTime;
+      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += sin(uTime * 1.7 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.17) * 0.3;');
+    };
+  }
+  const mesh = new THREE.InstancedMesh(GEO.balloon, balloonMat, list.length);
+  list.forEach((b, i) => {
+    b.ch = ch; b.i = i;
+    if (b.popped) mesh.setMatrixAt(i, ZERO_M4);
+    else { _m4.makeTranslation(b.x, b.y, b.z); mesh.setMatrixAt(i, _m4); }
+    _col.set(b.col); mesh.setColorAt(i, _col);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.castShadow = true;
+  mesh.userData.sharedGeo = true;
+  ch.balloonMesh = mesh;
+  ch.group.add(mesh);
+}
+function hideBalloon(b) {
+  const ch = b.ch;
+  if (!ch || !ch.balloonMesh) return;
+  ch.balloonMesh.setMatrixAt(b.i, ZERO_M4);
+  ch.balloonMesh.instanceMatrix.needsUpdate = true;
 }
 function buildRings(ch, segs) {
   for (const seg of segs) for (const r of seg.rings) {
@@ -433,7 +516,11 @@ function makeBannerTexture(big, small, bg, fg) {
   g.fillStyle = gr; g.fillRect(0, 0, 1024, 128);
   g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, 0, 1024, 10); g.fillRect(0, 118, 1024, 10);
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '900 82px "Bebas Neue", Impact, "Arial Black", sans-serif';
+  // shrink long names so they never run into the small side labels
+  let fs = 82;
+  g.font = '900 ' + fs + 'px "Bebas Neue", Impact, "Arial Black", sans-serif';
+  const room = small ? 600 : 960;
+  while (fs > 40 && g.measureText(big).width > room) { fs -= 4; g.font = '900 ' + fs + 'px "Bebas Neue", Impact, "Arial Black", sans-serif'; }
   g.fillText(big, 512, 68);
   g.font = '700 30px "Nunito", Arial, sans-serif';
   if (small) { g.fillText(small, 140, 66); g.fillText(small, 884, 66); }
@@ -468,11 +555,14 @@ function buildArchMesh(ch, x, z, s, label, small, bg) {
 function buildArches(ch, segs) {
   for (const seg of segs) for (const a of seg.arches) {
     if (a.s < ch.s0 || a.s >= ch.s1) continue;
-    buildArchMesh(ch, a.x, a.z, a.s, a.km + ' KM', 'MISTY 5', a.km % 5 === 0 ? ['#ff8a00', '#d9480f'] : ['#2563eb', '#1e3a8a']);
+    const names = MAP.archNames;
+    const label = names ? names[(a.km - 1) % names.length] : a.km + ' KM';
+    const small = names ? a.km + ' KM' : MAP.archSmall;
+    buildArchMesh(ch, a.x, a.z, a.s, label, small, a.km % 5 === 0 ? ['#ff8a00', '#d9480f'] : ['#2563eb', '#1e3a8a']);
   }
 }
 function buildStartArea(ch) {
-  buildArchMesh(ch, cx(12), -12, 12, 'MISTY 5 · DROP IN', '', ['#ffcf1f', '#ff8a00']);
+  buildArchMesh(ch, cx(12), -12, 12, MAP.start[0], MAP.start[1], ['#ffcf1f', '#ff8a00']);
   // little wooden start hut with a snowy roof
   const t = trailDir(-10), pb = GB();
   const hx = cx(-10) + t.lx * 24, hz = 10 + t.lz * 24, hy = visualH(hx, hz);

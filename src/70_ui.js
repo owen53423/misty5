@@ -29,6 +29,8 @@ const Preview = {
     for (const sd of [-1, 1]) { const m = new THREE.Mesh(SK_GEO.ski, this.skiMat); m.rotation.set(-Math.PI / 2 + 0.25, 0, sd * 0.32); m.position.x = sd * 0.06; this.skiShow.add(m); }
     this.skiShow.visible = false;
     this.scene.add(this.skiShow);
+    this.blasterShow = new THREE.Group();
+    this.scene.add(this.blasterShow);
     this.ok = true;
   },
   setup(it, angle) {
@@ -37,8 +39,16 @@ const Preview = {
     if (it.type === 'outfit') eq.outfit = it.id;
     if (it.type === 'hat') { eq.hat = it.id; eq.outfit = save.equip.outfit; }
     if (it.type === 'skis') eq.skis = it.id;
-    rig.root.visible = it.type !== 'skis';
+    rig.root.visible = it.type !== 'skis' && it.type !== 'blaster';
     this.skiShow.visible = it.type === 'skis';
+    this.blasterShow.visible = it.type === 'blaster';
+    if (it.type === 'blaster') {
+      clearGroup(this.blasterShow);
+      const m = buildBlasterModel(it.look); m.position.z = 0.12; this.blasterShow.add(m);
+      this.blasterShow.rotation.set(0.18, angle + Math.PI / 2 + 0.5, 0);
+      this.cam.position.set(0, 0.12, -1.25); this.cam.lookAt(0, 0.0, 0);
+      return;
+    }
     if (it.type === 'skis') {
       const SL = it.look, pt = patternTexture(SL.pat, SL.base, SL.c1, SL.c2, 128, 512);
       this.skiMat.map = pt.tex; this.skiMat.metalness = SL.metal ? 0.85 : 0.08;
@@ -124,6 +134,7 @@ const Preview = {
     if (!this.live) return;
     this.liveT += dt;
     if (this.live.type === 'skis') this.skiShow.rotation.y = this.liveT * 0.8;
+    else if (this.live.type === 'blaster') this.blasterShow.rotation.y = Math.PI / 2 + Math.sin(this.liveT * 0.7) * 0.9;
     else { this.rig.root.rotation.y = Math.sin(this.liveT * 0.6) * 1.1; poseRig(this.rig, { idle: true, speed: 0 }, dt); }
     this.renderer.render(this.scene, this.cam);
   },
@@ -136,14 +147,23 @@ const UI = {
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { AudioSys.init(); AudioSys.play('click'); this.setTab(b.dataset.tab); }));
     document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
+      if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the mode'); return; }
       document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x === b));
-      Game.mode = b.dataset.mode; this.refreshRecords();
+      Game.mode = b.dataset.mode; this.refreshRecords(); Net.sendLobby();
     }));
     document.querySelectorAll('#weather .chip').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
+      if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the conditions'); return; }
       document.querySelectorAll('#weather .chip').forEach((x) => x.classList.toggle('active', x === b));
       Game.weather = b.dataset.w;
       if (Game.weather !== 'random') applyPreset(PRESETS[Game.weather]);
+      Net.sendLobby();
+    }));
+    document.querySelectorAll('#maps .chip').forEach((b) => b.addEventListener('click', () => {
+      AudioSys.init(); AudioSys.play('click');
+      if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the map'); return; }
+      if (applyMap(b.dataset.map)) { this.toast(MAP.name, MAP.sub); Net.sendLobby(); }
+      this.refreshMaps();
     }));
     document.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => {
       AudioSys.play('click');
@@ -165,6 +185,42 @@ const UI = {
     $('r-shop').addEventListener('click', () => { AudioSys.play('click'); Game.toLobby('shop'); });
     $('r-lobby').addEventListener('click', () => { AudioSys.play('click'); Game.toLobby('play'); });
     $('r-share').addEventListener('click', () => this.share());
+    // battle pass
+    $('bp-buy').addEventListener('click', () => this.buyPass());
+    // creator code
+    const cc = () => {
+      AudioSys.init();
+      const res = redeemCode($('cc-input').value);
+      if (res.ok) {
+        AudioSys.play('buy'); $('cc-input').value = '';
+        this.toast('SUPPORTING ' + res.code, '+' + fmt(res.reward) + ' Mist Money. Thanks for the support!');
+        $('s-mm').textContent = fmt(save.mm); $('l-mm').textContent = fmt(save.mm);
+      } else { AudioSys.play('error'); this.toast('CREATOR CODE', res.msg); }
+      this.refreshCreator();
+    };
+    $('cc-btn').addEventListener('click', cc);
+    $('cc-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') cc(); });
+    // party
+    $('btn-party').addEventListener('click', () => { AudioSys.init(); AudioSys.play('click'); this.openParty(); });
+    $('pt-close').addEventListener('click', () => { AudioSys.play('click'); this.show('s-party', false); });
+    $('pt-shuffle').addEventListener('click', () => { AudioSys.play('click'); Net.shuffleName(); this.refreshParty(); });
+    $('pt-create').addEventListener('click', async () => {
+      AudioSys.play('click'); $('pt-create').disabled = true;
+      const res = await Net.create();
+      $('pt-create').disabled = false;
+      if (!res.ok) this.toast('PARTY', res.msg);
+      this.refreshParty();
+    });
+    const join = async () => {
+      AudioSys.play('click'); $('pt-join').disabled = true;
+      const res = await Net.join($('pt-code').value, false);
+      $('pt-join').disabled = false;
+      if (!res.ok) this.toast('PARTY', res.msg); else $('pt-code').value = '';
+      this.refreshParty();
+    };
+    $('pt-join').addEventListener('click', join);
+    $('pt-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+    $('pt-leave').addEventListener('click', async () => { AudioSys.play('click'); await Net.leave(); this.refreshParty(); });
     this.bindSettings();
     Input.init();
     if (SITE) this.initSite();
@@ -200,10 +256,11 @@ const UI = {
     this.show('s-shop', false);
     this.tab = t;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-    for (const p of ['play', 'locker', 'challenges']) this.show('tab-' + p, p === t);
+    for (const p of ['play', 'locker', 'challenges', 'pass']) this.show('tab-' + p, p === t);
     if (t === 'locker') this.buildLocker();
+    if (t === 'pass') this.buildPass();
     if (t === 'challenges') this.buildChallenges();
-    Game.lobbyView = t;
+    Game.lobbyView = t === 'pass' ? 'challenges' : t;
   },
   refreshAll() {
     $('l-mm').textContent = fmt(save.mm); $('s-mm').textContent = fmt(save.mm);
@@ -215,13 +272,18 @@ const UI = {
     const dailyReady = save.daily.ids.some((id) => !save.daily.done[id]);
     $('ch-dot').classList.toggle('hidden', !dailyReady || save.stats.runs > 0 && false);
     this.buildDailyMini();
+    this.refreshMaps();
+    $('pass-dot').classList.toggle('hidden', PassSys.data().owned || save.mm < SETTINGS.battlePassPrice);
+    this.refreshParty();
     $('play-hint').textContent = isTouch ? 'TAP TO DROP IN' : 'PRESS ENTER TO DROP IN';
   },
+  refreshMaps() { document.querySelectorAll('#maps .chip').forEach((x) => x.classList.toggle('active', x.dataset.map === MAP.id)); },
   refreshRecords() {
     const best = Game.mode === 'free' ? save.best.free : save.best.yeti;
     $('rec-dist').textContent = fmt(best) + ' M';
     $('rec-score').textContent = fmt(save.best.score);
     $('rec-m5').textContent = fmt(save.stats.misty5);
+    $('rec-tok').textContent = fmt(save.tokens || 0);
   },
   // ---------- cards ----------
   card(it, opts = {}) {
@@ -260,11 +322,12 @@ const UI = {
         save.equip[cat] = it.id; persist();
         applyEquip(player.rig, save.equip);
         if (cat === 'outfit' || cat === 'hat') player.wave = 1;
+        if (cat === 'blaster') player.aimT = 1.8;
         this.buildLocker(); this.refreshAll();
       });
       g.appendChild(c);
     }
-    const lockedCount = ITEMS.filter((i) => i.type === cat && !save.owned.includes(i.id)).length;
+    const lockedCount = ITEMS.filter((i) => i.type === cat && !save.owned.includes(i.id) && !i.exclusive && !i.pass).length;
     const cur = ITEM[save.equip[cat]];
     $('locker-name').textContent = cur.name.toUpperCase();
     $('locker-desc').textContent = cur.desc + (lockedCount ? '  ·  ' + lockedCount + ' more in the Item Shop.' : '');
@@ -284,6 +347,9 @@ const UI = {
     this.tickShopTimer();
     const S = SETTINGS;
     $('shop-earn').textContent = 'Ski far (1 per ' + S.metresPerMistMoney + ' m) · Grab Mist orbs (' + S.mistMoneyPerOrb + ' each) · Land tricks (score ÷ ' + S.trickPointsPerMistMoney + ') · Pass checkpoints (' + S.mistMoneyPerCheckpoint + ' per km) · Finish daily challenges and milestones.';
+    fill('shop-vault', sh.vault, true);
+    this.show('shop-vault', sh.vault.length > 0);
+    this.refreshCreator();
     fill('shop-feat', sh.featured, true);
     fill('shop-daily', sh.daily);
     fill('shop-winter', sh.winter);
@@ -320,11 +386,14 @@ const UI = {
     const it = this.modalItem; if (!it) return;
     const owned = save.owned.includes(it.id), price = itemPrice(it);
     const pr = $('modal-price'); pr.innerHTML = '';
-    pr.appendChild(el('i', 'mm-ico')); pr.appendChild(document.createTextNode(owned ? 'OWNED' : fmt(price)));
+    const notSold = !owned && (it.pass || it.exclusive);
+    if (notSold) pr.appendChild(document.createTextNode(it.pass ? 'BATTLE PASS REWARD' : 'MIST TOKEN REWARD'));
+    else { pr.appendChild(el('i', 'mm-ico')); pr.appendChild(document.createTextNode(owned ? 'OWNED' : fmt(price))); }
     const b = $('modal-buy');
     const equipped = save.equip[it.type] === it.id;
-    b.firstElementChild.textContent = owned ? (equipped ? 'EQUIPPED' : 'EQUIP') : 'PURCHASE';
-    b.disabled = owned && equipped;
+    b.firstElementChild.textContent = notSold ? 'NOT FOR SALE' : owned ? (equipped ? 'EQUIPPED' : 'EQUIP') : 'PURCHASE';
+    b.disabled = (owned && equipped) || notSold;
+    if (notSold) { $('modal-note').textContent = it.pass ? 'Unlock it by levelling up the Battle Pass.' : 'Find a Mist Token on the mountain to unlock it. 1 in ' + fmt(SETTINGS.mistTokenChance) + ' orbs is one.'; return; }
     $('modal-note').textContent = !owned && save.mm < price ? 'Need ' + fmt(price - save.mm) + ' more Mist Money. Ski, trick and grab orbs to earn it!' : '';
   },
   closeModal() {
@@ -333,6 +402,7 @@ const UI = {
     this.show('modal', false);
     this.modalItem = null;
     if (this.tab === 'shop') this.openShop();
+    if (this.tab === 'pass') this.buildPass();
   },
   buy() {
     const it = this.modalItem; if (!it) return;
@@ -341,6 +411,7 @@ const UI = {
       AudioSys.play('click'); this.updateModal(); this.toast('EQUIPPED', it.name);
       return;
     }
+    if (it.pass || it.exclusive) return;
     const price = itemPrice(it);
     if (save.mm < price) { AudioSys.play('error'); $('modal-note').textContent = 'Need ' + fmt(price - save.mm) + ' more Mist Money. Ski, trick and grab orbs to earn it!'; return; }
     save.mm -= price; save.owned.push(it.id);
@@ -411,7 +482,7 @@ const UI = {
     $('h-mm').textContent = fmt(run.mmLive);
     $('h-combo').textContent = run.combo > 1 && run.comboT > 0 ? '×' + run.combo + ' COMBO' : '';
     const zt = zoneTypeOf(Math.floor(sk.s / ZONE_LEN));
-    $('h-zonename').textContent = sk.s > 0 ? ZONE_INFO[zt].name : '';
+    $('h-zonename').textContent = sk.s > 0 ? zoneName(zt) : '';
     if (yeti.active) {
       this.show('h-yeti', true);
       const gap = Math.max(0, yeti.gap), f = clamp(1 - gap / 200, 0, 1);
@@ -419,6 +490,17 @@ const UI = {
       $('h-yico').style.left = (f * 100) + '%';
       $('h-ytxt').textContent = gap < 25 ? 'IT\'S RIGHT BEHIND YOU!' : 'YETI ' + Math.round(gap) + ' M BEHIND';
     }
+    if (Net.inParty()) {
+      this.partyT = (this.partyT || 0) - 0.066;
+      if (this.partyT <= 0) {
+        this.partyT = 0.5;
+        const box = $('h-party'); box.classList.remove('hidden'); box.innerHTML = '';
+        const rows = [{ n: 'YOU', d: run.dist, me: true }];
+        for (const p of Net.peers.values()) if (p.mode === 'run') rows.push({ n: p.name, d: p.dist });
+        rows.sort((a, b) => b.d - a.d);
+        for (const row of rows.slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.n)); d.appendChild(el('span', null, fmt(Math.round(row.d)) + ' m')); box.appendChild(d); }
+      }
+    } else $('h-party').classList.add('hidden');
     if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label + ' · ' + Math.round(dynPR * 100) + '%';
   },
   popup(text, sub, cls) {
@@ -470,7 +552,104 @@ const UI = {
     let shown = 0;
     const step = () => { shown = Math.min(r.total, shown + Math.max(1, Math.ceil(r.total / 40))); tot.textContent = fmt(shown); if (shown < r.total) requestAnimationFrame(step); };
     tot.textContent = '0'; requestAnimationFrame(step);
+    const ps = $('r-pass'); ps.textContent = '';
+    if (r.pass) ps.textContent = 'BATTLE PASS +' + fmt(r.pass.xp) + ' XP · TIER ' + r.pass.after + (r.pass.after > r.pass.before ? '  (LEVEL UP!)' : '') + (PassSys.data().owned ? '' : '  · buy the pass to claim rewards');
     this.lastResult = r;
+    this.refreshPartyResults();
+  },
+  refreshPartyResults() {
+    const box = $('r-party');
+    if (!Net.inParty() || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden'); box.innerHTML = '';
+    box.appendChild(el('div', 'panel-title', 'PARTY · ' + Net.code));
+    const rows = [{ name: Net.name(), dist: Game.run ? Game.run.dist : 0, done: true, me: true }];
+    for (const [id, p] of Net.peers) { const e = Net.ends.get(id); rows.push({ name: p.name, dist: e ? e.dist : p.dist, done: !!e }); }
+    rows.sort((a, b) => b.dist - a.dist);
+    rows.forEach((row, i) => {
+      const d = el('div', 'rp' + (row.me ? ' me' : ''));
+      d.appendChild(el('span', null, (i + 1) + '. ' + row.name));
+      d.appendChild(el('span', null, fmt(Math.round(row.dist)) + ' m' + (row.done ? '' : ' · still skiing')));
+      box.appendChild(d);
+    });
+  },
+  // ---------- battle pass ----------
+  buildPass() {
+    const d = PassSys.data(), per = PassSys.perTier(), tier = PassSys.tier(), max = PASS.tiers.length;
+    $('bp-season').textContent = PASS.name;
+    $('bp-tier').textContent = tier; $('bp-max').textContent = max;
+    const into = tier >= max ? per : d.xp - tier * per;
+    $('bp-fill').style.width = (tier >= max ? 100 : (into / per) * 100) + '%';
+    $('bp-xp').textContent = tier >= max ? 'MAXED OUT!' : fmt(Math.floor(into)) + ' / ' + fmt(per) + ' XP TO TIER ' + (tier + 1);
+    const b = $('bp-buy'), bt = $('bp-buy-t');
+    bt.innerHTML = '';
+    if (d.owned) { bt.textContent = 'OWNED ✓'; b.disabled = true; b.classList.add('ghost'); }
+    else { bt.append('BUY · '); bt.appendChild(el('i', 'mm-ico')); bt.append(' ' + fmt(SETTINGS.battlePassPrice)); b.disabled = false; b.classList.remove('ghost'); }
+    this.passConfirm = false;
+    $('bp-note').textContent = d.owned ? 'You own the pass! Every tier you reach unlocks its reward automatically.'
+      : 'Earn XP every run: distance, tricks, orbs, popping balloons, freezing the Yeti and finishing challenges. Buy the pass to unlock every tier you reach, even the ones you already passed.';
+    const g = $('bp-grid'); g.innerHTML = '';
+    PASS.tiers.forEach((rw, i) => {
+      const t = i + 1, got = d.owned && d.claimed.includes(t), reached = tier >= t;
+      const box = el('div', 'tier' + (got ? ' got' : reached ? '' : ' locked') + (t === tier + 1 ? ' next' : ''));
+      box.appendChild(el('div', 'tn', String(t)));
+      const it = rw.item && ITEM[rw.item];
+      if (it) { box.appendChild(this.card(it)); box.addEventListener('click', () => this.openModal(it)); }
+      else { const m = el('div', 'mmr'); m.appendChild(el('i', 'mm-ico')); m.appendChild(document.createTextNode(fmt(rw.mm))); box.appendChild(m); }
+      box.appendChild(el('div', 'st', got ? 'UNLOCKED' : reached ? 'BUY PASS TO CLAIM' : 'TIER ' + t));
+      g.appendChild(box);
+    });
+  },
+  buyPass() {
+    AudioSys.init();
+    const d = PassSys.data(); if (d.owned) return;
+    const price = SETTINGS.battlePassPrice;
+    if (save.mm < price) { AudioSys.play('error'); this.toast('BATTLE PASS', 'You need ' + fmt(price - save.mm) + ' more Mist Money'); return; }
+    if (!this.passConfirm) {
+      this.passConfirm = true; AudioSys.play('click');
+      $('bp-buy-t').textContent = 'TAP AGAIN TO BUY';
+      clearTimeout(this.passT); this.passT = setTimeout(() => { if (this.tab === 'pass') this.buildPass(); }, 3500);
+      return;
+    }
+    const res = PassSys.buy();
+    if (res.ok) {
+      AudioSys.play('buy'); UI.flash('fx-gold', 0.8, 1.2);
+      this.toast('BATTLE PASS', 'Unlocked! ' + (res.rewards.length ? res.rewards.length + ' rewards claimed.' : 'Ski to earn tiers.'));
+      Game.checkMilestones();
+      persist();
+    }
+    this.refreshAll(); this.buildPass();
+  },
+  refreshCreator() {
+    $('cc-status').textContent = save.creator ? 'SUPPORTING: ' + save.creator : '';
+  },
+  // ---------- party ----------
+  openParty() {
+    if (!Net.available()) { this.toast('PARTY', 'Multiplayer works on the Misty 5 website'); return; }
+    this.show('s-party', true);
+    this.refreshParty();
+  },
+  refreshParty() {
+    const inP = Net.inParty();
+    const pb = $('btn-party');
+    if (!pb) return;
+    this.show('btn-party', Net.available());
+    pb.firstElementChild.textContent = inP ? 'PARTY · ' + Net.code + ' · ' + Net.count() + ' PLAYER' + (Net.count() === 1 ? '' : 'S') : 'PLAY WITH FRIENDS';
+    $('btn-play').firstElementChild.textContent = inP && !Net.isHost ? 'WAITING…' : 'DROP IN';
+    if ($('s-party').classList.contains('hidden')) return;
+    $('pt-name').textContent = Net.name();
+    this.show('pt-out', !inP); this.show('pt-in', inP);
+    if (!inP) return;
+    $('pt-codev').textContent = Net.code;
+    const list = $('pt-members'); list.innerHTML = '';
+    const rows = [{ name: Net.name() + ' (you)', lead: Net.isHost }].concat([...Net.peers.values()].map((p) => ({ name: p.name, lead: p.host })));
+    for (const m of rows) { const row = el('div', 'pt-mem'); row.appendChild(el('span', null, m.name)); row.appendChild(el('span', m.lead ? 'lead' : '', m.lead ? 'LEADER' : '')); list.appendChild(row); }
+    $('pt-status').textContent = Net.peers.size === 0 ? 'Waiting for friends… Tell them the code! It can take a few seconds to connect.'
+      : Net.isHost ? 'You are the leader: pick the map and mode, then press DROP IN to start everyone at once.' : 'Waiting for the leader to drop in.';
+  },
+  refreshLobbyChoices() {
+    document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x.dataset.mode === Game.mode));
+    document.querySelectorAll('#weather .chip').forEach((x) => x.classList.toggle('active', x.dataset.w === Game.weather));
+    this.refreshMaps(); this.refreshRecords();
   },
   share() {
     const r = this.lastResult; if (!r) return;
@@ -485,7 +664,7 @@ const UI = {
 
 // ---------- input ----------
 const Input = {
-  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, id: null, ox: 0, oy: 0 }, padPrevStart: false, padActive: false,
+  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, fire: false, id: null, ox: 0, oy: 0 }, padPrevStart: false, padActive: false, mouseFire: false,
   init() {
     const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     window.addEventListener('keydown', (e) => {
@@ -519,7 +698,10 @@ const Input = {
     });
     const end = (e) => { if (e.pointerId !== T.id) return; T.id = null; T.x = T.y = 0; stick.classList.remove('on'); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
-    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab']]) {
+    const gl = $('gl');
+    gl.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) this.mouseFire = true; });
+    window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouseFire = false; });
+    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab'], ['t-fire', 'fire']]) {
       const b = $(id);
       const on = (e) => { e.preventDefault(); T[key] = true; b.classList.add('on'); AudioSys.init(); };
       const off = () => { T[key] = false; b.classList.remove('on'); };
@@ -533,9 +715,10 @@ const Input = {
     let x = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
     let y = (k.ArrowDown || k.KeyS ? 1 : 0) - (k.ArrowUp || k.KeyW ? 1 : 0);
     let jump = !!k.Space, grab = !!(k.ShiftLeft || k.ShiftRight || k.KeyF || k.KeyJ || k.KeyK);
+    let fire = !!(k.KeyE || k.KeyX || k.KeyL || this.mouseFire);
     const T = this.touch;
     if (T.id !== null) { if (Math.abs(T.x) > 0.18) x = clamp(T.x * 1.25, -1, 1); if (Math.abs(T.y) > 0.3) y = clamp(T.y * 1.25, -1, 1); }
-    jump = jump || T.jump; grab = grab || T.grab;
+    jump = jump || T.jump; grab = grab || T.grab; fire = fire || T.fire;
     let pad = null;
     if (this.padOk !== false && navigator.getGamepads) {
       try { const pads = navigator.getGamepads(); pad = pads ? Array.from(pads).find((p) => p && p.connected) : null; this.padOk = true; }
@@ -547,11 +730,11 @@ const Input = {
       if (Math.abs(ay) > 0.35) y = ay;
       const b = (i) => pad.buttons[i] && pad.buttons[i].pressed;
       if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = -1; if (b(13)) y = 1;
-      jump = jump || b(0); grab = grab || b(2) || b(1) || b(5) || b(7);
+      jump = jump || b(0); grab = grab || b(2) || b(1) || b(5); fire = fire || b(3) || b(6) || b(7);
       const st = b(9);
       if (st && !this.padPrevStart) Game.onKey('PadStart');
       this.padPrevStart = st;
     }
-    inp.x = x; inp.y = y; inp.jump = jump; inp.grab = grab;
+    inp.x = x; inp.y = y; inp.jump = jump; inp.grab = grab; inp.fire = fire;
   },
 };

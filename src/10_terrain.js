@@ -4,7 +4,6 @@
 // ============================================================
 const CHUNK_LEN = 160;
 const ZONE_LEN = 600;
-const WORLD_SEED = 55;
 
 const ZONE_INFO = {
   powder: { name: 'POWDER FIELDS', color: '#7dd3fc' },
@@ -13,16 +12,15 @@ const ZONE_INFO = {
   moguls: { name: 'MOGUL ALLEY',   color: '#f472b6' },
   canyon: { name: 'MISTY CANYON',  color: '#c4b5fd' },
 };
-const ZONE_SEQ0 = ['powder', 'park', 'forest', 'moguls', 'park', 'canyon', 'powder', 'park'];
 const zoneCache = new Map();
 function zoneTypeOf(k) {
   if (k < 0) return 'powder';
-  if (k < ZONE_SEQ0.length) return ZONE_SEQ0[k];
+  if (k < MAP.seq0.length) return MAP.seq0[k];
   const v = zoneCache.get(k);
   if (v) return v;
-  const opts = ['park', 'park', 'park', 'powder', 'powder', 'forest', 'forest', 'moguls', 'moguls', 'canyon', 'canyon'];
+  const opts = MAP.zonePool;
   const prev = zoneTypeOf(k - 1);
-  let t = opts[Math.floor(hash1(k * 7919 + WORLD_SEED) * opts.length)];
+  let t = opts[Math.floor(hash1(k * 7919 + MAP.seed) * opts.length)];
   if (t === prev) t = opts[Math.floor(hash1(k * 104729 + 31) * opts.length)];
   if (t === prev) t = prev === 'park' ? 'powder' : 'park';
   zoneCache.set(k, t);
@@ -42,11 +40,33 @@ function zoneAmount(type, s) {
 }
 
 // Trail centre line, its slope and half-width
-function cx(s) { return 150 * Math.sin(s / 950) + 70 * Math.sin(s / 380 + 1.7) + 26 * Math.sin(s / 170 + 0.4); }
-function cxd(s) { return (150 / 950) * Math.cos(s / 950) + (70 / 380) * Math.cos(s / 380 + 1.7) + (26 / 170) * Math.cos(s / 170 + 0.4); }
+function cx(s) { const c = MAP.curve; return c[0] * Math.sin(s / 950) + c[1] * Math.sin(s / 380 + 1.7) + c[2] * Math.sin(s / 170 + 0.4); }
+function cxd(s) { const c = MAP.curve; return (c[0] / 950) * Math.cos(s / 950) + (c[1] / 380) * Math.cos(s / 380 + 1.7) + (c[2] / 170) * Math.cos(s / 170 + 0.4); }
 function runHW(s) { return (118 + 38 * noise2(s / 520, 3.3)) * (1 - 0.58 * zoneAmount('canyon', s)); }
-function rawBaseH(s) { return -(0.30 * s + 30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7)); }
-const BASE_TOP = rawBaseH(-12);
+// Extra drop inside steep canyon zones (The Chutes on Mt. Rose): steepness ramps in and out over 60 m
+const CHUTE_FULL = 540;  // integral of the steepness profile across one zone
+const chuteBaseCache = new Map();
+function chuteBase(k) {
+  if (k <= 0) return 0;
+  let v = chuteBaseCache.get(k);
+  if (v === undefined) { v = chuteBase(k - 1) + (zoneTypeOf(k - 1) === 'canyon' ? CHUTE_FULL : 0); chuteBaseCache.set(k, v); }
+  return v;
+}
+function chuteDrop(s) {
+  if (!MAP.chuteGrade || s <= 0) return 0;
+  const k = Math.floor(s / ZONE_LEN), u = s - k * ZONE_LEN;
+  let part = 0;
+  if (zoneTypeOf(k) === 'canyon') part = u < 60 ? 0.5 * u * u / 60 : u <= 540 ? 30 + (u - 60) : CHUTE_FULL - 0.5 * (600 - u) * (600 - u) / 60;
+  return MAP.chuteGrade * (chuteBase(k) + part);
+}
+function rawBaseH(s) { return -(MAP.grade * s + 30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7)) - chuteDrop(s); }
+let BASE_TOP = 0;
+// call after changing MAP: clears everything cached from the old mountain
+function terrainMapChanged() {
+  zoneCache.clear();
+  chuteBaseCache.clear();
+  BASE_TOP = rawBaseH(-12);
+}
 function baseH(s) {
   if (s >= -12) return rawBaseH(s);
   // flat summit plateau above the start (top station), then the peak rises behind it
@@ -181,7 +201,9 @@ function jumpArc(k, v0) {
   }
   return pts;
 }
-function addOrb(seg, x, y, z) { seg.orbs.push({ x, y, z, s: -z, taken: false, ch: null, i: -1 }); }
+// 1 in SETTINGS.mistTokenChance orbs is secretly a Mist Token (re-rolled every run)
+function rollToken() { return Math.random() < 1 / Math.max(1, SETTINGS.mistTokenChance); }
+function addOrb(seg, x, y, z) { seg.orbs.push({ x, y, z, s: -z, taken: false, token: rollToken(), ch: null, i: -1, tobj: null }); }
 function addOrbLine(seg, sa, sb, off, amp, n, period) {
   for (let i = 0; i < n; i++) {
     const s = lerp(sa, sb, n > 1 ? i / (n - 1) : 0);
@@ -217,7 +239,7 @@ function makeRail(seg, s, off, type, len) {
 function genSeg(k) {
   const s0 = k * ZONE_LEN, s1 = s0 + ZONE_LEN;
   const type = zoneTypeOf(k);
-  const rng = mulberry32(k * 9973 + WORLD_SEED * 131 + 7);
+  const rng = mulberry32(k * 9973 + MAP.seed * 131 + 7);
   const R = (a, b) => a + (b - a) * rng();
   const seg = { k, type, s0, s1, kickers: [], rails: [], rings: [], orbs: [], arches: [], excl: [],
     trees: null, treeN: 0, rocks: null, rockN: 0, cols: [], colBins: null };
@@ -237,7 +259,22 @@ function genSeg(k) {
   genTrees(seg, rng);
   genRocks(seg, R, rng);
   buildColBins(seg);
+  genBalloons(seg);
   return seg;
+}
+// Balloon targets for blasters (own random stream so the rest of the mountain doesn't change)
+const BALLOON_COLS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#facc15'];
+function genBalloons(seg) {
+  seg.balloons = [];
+  if (seg.k < 1) return;
+  const rng = mulberry32(seg.k * 7121 + MAP.seed * 17 + 3);
+  const n = 7 + Math.floor(rng() * 4);
+  for (let i = 0; i < n; i++) {
+    const s = seg.s0 + 40 + (i + rng() * 0.8) * ((ZONE_LEN - 80) / n);
+    const w = runHW(s), off = (rng() * 2 - 1) * w * 0.32;
+    const t = trailDir(s), x = cx(s) + t.lx * off, z = -s + t.lz * off;
+    seg.balloons.push({ x, y: terrainH(x, z) + 3.5 + rng() * 3, z, s, col: BALLOON_COLS[Math.floor(rng() * BALLOON_COLS.length)], popped: false, ch: null, i: -1 });
+  }
 }
 
 function addKickerWithArc(seg, s, off, L, H, W, R, rng, ringChance) {
@@ -350,10 +387,11 @@ function genTrees(seg, rng) {
       const ado = Math.abs(oo), wW = oo < 0 ? wl : wr, wallEnd = w + wW;
       const inRun = ado < w * 0.93;
       let d;
-      if (inRun) d = seg.k === 0 ? 0 : runTreeDensity(seg.type, c + oo, ss);
-      else if (ado < w * 1.12) d = 0.34 * dens;
-      else if (ado < wallEnd) d = (0.5 + 0.28 * noise2((c + oo) / 70, ss / 70)) * dens;
-      else d = clamp(0.5 * (1 - (ado - wallEnd) / 170), 0, 0.5) * dens;
+      const sideMul = MAP.trees.sides;
+      if (inRun) d = seg.k === 0 ? 0 : runTreeDensity(seg.type, c + oo, ss) * (MAP.trees[seg.type] ?? 1);
+      else if (ado < w * 1.12) d = 0.34 * dens * sideMul;
+      else if (ado < wallEnd) d = (0.5 + 0.28 * noise2((c + oo) / 70, ss / 70)) * dens * sideMul;
+      else d = clamp(0.5 * (1 - (ado - wallEnd) / 170), 0, 0.5) * dens * sideMul;
       if (r1 >= d) continue;
       if (isExcluded(seg, ss, oo)) continue;
       const x = c + oo, z = -ss;
@@ -368,7 +406,7 @@ function genTrees(seg, rng) {
 function genRocks(seg, R, rng) {
   const arr = [], cols = seg.cols;
   if (seg.k >= 0) {
-    const n = seg.k === 0 ? 0 : { powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type];
+    const n = seg.k === 0 ? 0 : Math.round({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] * MAP.rocks);
     for (let i = 0; i < n; i++) {
       const s = R(seg.s0 + 20, seg.s1 - 20), w = runHW(s), off = R(-0.88, 0.88) * w;
       if (isExcluded(seg, s, off)) continue;
@@ -378,7 +416,7 @@ function genRocks(seg, R, rng) {
       cols.push({ x, z, r: 0.8 * sc, h: 1.2 * sc * sy, kind: 'rock' });
     }
   }
-  const outcrops = seg.type === 'canyon' ? 55 : 22;
+  const outcrops = Math.round((seg.type === 'canyon' ? 55 : 22) * Math.max(1, MAP.rocks * 0.8));
   for (let i = 0; i < outcrops; i++) {
     const s = R(seg.s0, seg.s1 - 0.01), w = runHW(s), side = rng() < 0.5 ? -1 : 1;
     const ado = w + R(0.15, 0.95) * wallW(s, side);
@@ -423,3 +461,4 @@ function evictSegs(sNow) {
   const kNow = Math.floor(sNow / ZONE_LEN);
   for (const k of [...segCache.keys()]) if (k < kNow - 2 || k > kNow + 4) segCache.delete(k);
 }
+terrainMapChanged();

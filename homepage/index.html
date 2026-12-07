@@ -147,6 +147,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .shop-feat .card .nm{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}#snow{display:none}}
+.r-ultra{border-color:#fff!important;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 26px rgba(125,211,252,.55)}.r-ultra .bg{background:conic-gradient(from 0deg,#7dd3fc,#f0abfc,#fde68a,#86efac,#7dd3fc)!important}
 </style>
 </head>
 <body>
@@ -164,12 +165,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="wrap hero-inner">
     <span class="tag">FREE 3D SKI GAME · PLAYS IN YOUR BROWSER</span>
     <h1>OUTSKI<br><em>THE YETI.</em></h1>
-    <p>Bomb down an endless mountain, send huge air off kickers and rails, and land the trick everyone's chasing: the <b>MISTY 5</b>. Earn Mist Money every run and unlock new skins in the daily Item Shop.</p>
+    <p>Bomb down an endless mountain or Mt. Rose above Lake Tahoe, send huge air off kickers and rails, blast balloons and freeze the Yeti, and land the trick everyone's chasing: the <b>MISTY 5</b>. Ski with your friends in a party, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
     <div class="cta">
       <a class="btn big" href="play/"><span>PLAY NOW</span></a>
       <button class="btn ghost hidden" id="install"><span>INSTALL APP</span></button>
     </div>
-    <ul class="badges"><li>No download</li><li>No account</li><li>Chromebooks</li><li>Phones &amp; tablets</li><li>Works offline after first visit</li></ul>
+    <ul class="badges"><li>No download</li><li>No account</li><li>Play with friends</li><li>Chromebooks</li><li>Phones &amp; tablets</li><li>Works offline after first visit</li></ul>
   </div>
 </section>
 
@@ -178,10 +179,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <h2>WHAT'S ON THE MOUNTAIN</h2>
     <p class="lede">Every run is different, and the mountain never ends.</p>
     <div class="feat-grid">
-      <article class="feat"><img src="assets/shot-yeti.jpg" alt="The Yeti chasing a skier down the mountain" loading="lazy" width="1200" height="750"><div><h3>THE YETI IS COMING</h3><p>At {{settings.yetiWakesAt}} m the Yeti wakes up and follows your exact line. Every crash lets it catch up. How far can you get before it grabs you?</p></div></article>
+      <article class="feat"><img src="assets/shot-rose.jpg" alt="Skiing Mt. Rose with Lake Tahoe below" loading="lazy" width="1200" height="750"><div><h3>NEW MAP: MT. ROSE</h3><p>A fan-made Mt. Rose with Lake Tahoe far below, run names off the real trail map and The Chutes, the steepest drop in the game.</p></div></article>
+      <article class="feat"><img src="assets/shot-party.jpg" alt="Skiing with a blaster" loading="lazy" width="1200" height="750"><div><h3>PARTIES &amp; BLASTERS</h3><p>Make a party, share the 4-letter code and ski together. Blast balloons, freeze the Yeti and wipe out your friends. No chat, and everyone gets a random name.</p></div></article>
+      <article class="feat"><img src="assets/shot-yeti.jpg" alt="The Yeti chasing a skier down the mountain" loading="lazy" width="1200" height="750"><div><h3>THE YETI IS COMING</h3><p>At {{settings.yetiWakesAt}} m the Yeti wakes up and follows your exact line. Every crash lets it catch up, but a blast from your blaster freezes it. How far can you get before it grabs you?</p></div></article>
       <article class="feat"><img src="assets/shot-misty.jpg" alt="Landing a Misty 5 at golden hour" loading="lazy" width="1200" height="750"><div><h3>LAND THE MISTY 5</h3><p>Front flip plus a 540 spin. Mix spins, flips, grabs and rail slides, and chain them into combos up to ×10.</p></div></article>
-      <article class="feat"><img src="assets/shot-zones.jpg" alt="Skiing through the endless mountain" loading="lazy" width="1200" height="750"><div><h3>AN ENDLESS MOUNTAIN</h3><p>Powder Fields, Terrain Park, Pine Forest, Mogul Alley and Misty Canyon, with boost rings, Mist orbs and a checkpoint every kilometre.</p></div></article>
-      <article class="feat"><img src="assets/shot-shop.jpg" alt="The Misty 5 Item Shop" loading="lazy" width="1200" height="750"><div><h3>DAILY ITEM SHOP</h3><p>{{itemCount}} outfits, skis, trails and hats from Common to Misty rarity. New drops every day at midnight, paid for with Mist Money you earn skiing.</p></div></article>
+      <article class="feat"><img src="assets/shot-zones.jpg" alt="Skiing through the endless mountain" loading="lazy" width="1200" height="750"><div><h3>AN ENDLESS MOUNTAIN</h3><p>Powder Fields, Terrain Park, Pine Forest, Mogul Alley and Misty Canyon, with boost rings, Mist orbs, balloons to blast and a checkpoint every kilometre. One orb in 100,000 is a secret Mist Token.</p></div></article>
+      <article class="feat"><img src="assets/shot-shop.jpg" alt="The Misty 5 Item Shop" loading="lazy" width="1200" height="750"><div><h3>DAILY ITEM SHOP</h3><p>{{itemCount}} outfits, skis, trails, hats and blasters from Common to Ultra Rare. New drops every day at midnight, a Battle Pass with 20 tiers, and one skin in the Vault that costs 1,000,000 Mist Money.</p></div></article>
     </div>
   </div>
 </section>
@@ -192,6 +195,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div><h2>TODAY'S ITEM SHOP</h2><p class="lede" style="margin:0">Same shop for everyone. It changes at midnight.</p></div>
       <div class="timer" id="shop-timer">NEW ITEMS IN --:--:--</div>
     </div>
+    <div class="sub">THE VAULT · ALWAYS IN STOCK</div>
+    <div class="shop-grid" id="shop-vault"></div>
     <div class="sub">FEATURED</div>
     <div class="shop-feat" id="shop-feat"></div>
     <div id="winter-wrap" class="hidden"><div class="sub">WINTER MIST</div><div class="shop-grid" id="shop-winter"></div></div>
@@ -215,11 +220,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
           <span><kbd>←</kbd><kbd>→</kbd></span><span>In the air: spin</span>
           <span><kbd>↑</kbd><kbd>↓</kbd></span><span>In the air: front / back flip</span>
           <span><kbd>SHIFT</kbd></span><span>Grab your skis</span>
+          <span><kbd>E</kbd><kbd>CLICK</kbd></span><span>Fire your blaster</span>
           <span><kbd>ESC</kbd></span><span>Pause</span>
         </div>
       </div>
       <div class="panel"><h3>PHONE &amp; TABLET</h3>
-        <p>Drag on the left side of the screen to steer. Drag up to tuck, down to brake. Tap <b>JUMP</b> (hold it for a bigger pop) and hold <b>GRAB</b> in the air. While you're flying, drag to spin and flip.</p>
+        <p>Drag on the left side of the screen to steer. Drag up to tuck, down to brake. Tap <b>JUMP</b> (hold it for a bigger pop), hold <b>GRAB</b> in the air and tap <b>FIRE</b> to blast. While you're flying, drag to spin and flip.</p>
         <p style="margin-top:12px">Turn your phone sideways for the best view. Gamepads work too.</p>
       </div>
       <div class="panel"><h3>TRICK NAMES</h3>
@@ -241,6 +247,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <h2>FAQ</h2>
     <div class="faq">
       <details><summary>Is Misty 5 free?</summary><p>Yes, completely. Mist Money is earned by playing, and there's nothing to buy with real money.</p></details>
+      <details><summary>How do I play with friends?</summary><p>Press <b>PLAY WITH FRIENDS</b> in the game, make a party and tell your friends the 4-letter code. They type it in on their own device. The party leader picks the map and drops everyone in at once. It can take a few seconds to connect, and some school networks block it.</p></details>
+      <details><summary>What's a Mist Token?</summary><p>One Mist orb in 100,000 is secretly a Mist Token: a spinning gold coin with a purple light beam. Grab it for 5,000 Mist Money and two skins you can't get any other way.</p></details>
+      <details><summary>How does the Battle Pass work?</summary><p>Every run earns XP. Buy the pass for 50,000 Mist Money and every tier you reach unlocks its reward, including tiers you passed before buying. It pays back a lot of Mist Money along the way.</p></details>
       <details><summary>Do I need an account?</summary><p>No. Your Mist Money, skins and records are saved in your browser on the device you play on.</p></details>
       <details><summary>Will it run on my Chromebook?</summary><p>Yes. On Chromebooks it starts in Performance graphics and lowers its resolution automatically if it starts to lag. You can switch graphics in Settings.</p></details>
       <details><summary>Can I play without internet?</summary><p>After your first visit the game is stored on your device, so it can start offline. In Chrome you can also install it as an app with the Install button.</p></details>
@@ -268,13 +277,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 (function () {
   // ---------- live item shop (same rotation as the game) ----------
   var RARITY = { common: { name: 'COMMON', price: 300, order: 0 }, uncommon: { name: 'UNCOMMON', price: 600, order: 1 }, rare: { name: 'RARE', price: 1000, order: 2 }, epic: { name: 'EPIC', price: 1500, order: 3 }, legendary: { name: 'LEGENDARY', price: 2200, order: 4 }, mythic: { name: 'MISTY', price: 3000, order: 5 } };
-  var TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT' };
+  RARITY.ultra = { name: 'ULTRA RARE', price: 1000000, order: 6 };
+  var TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER' };
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function dayIndex(d) { d = d || new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
   function shopFor(ITEMS, day) {
     var rnd = mulberry32(day * 1013 + 77);
     var pick = function (arr) { return arr.splice(Math.floor(rnd() * arr.length), 1)[0]; };
-    var pool = ITEMS.filter(function (i) { return !i.def; });
+    var pool = ITEMS.filter(function (i) { return !i.def && !i.always && !i.exclusive && !i.pass; });
     var isDec = new Date().getMonth() === 11;
     var featPool = pool.filter(function (i) { return ['epic', 'legendary', 'mythic'].indexOf(i.rarity) >= 0 && i.type === 'outfit'; });
     var featured = [pick(featPool)];
@@ -282,20 +292,20 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     featured.push(pick(feat2Pool));
     var rest = pool.filter(function (i) { return featured.indexOf(i) < 0 && !(isDec && i.holiday); });
     var daily = [];
-    ['outfit', 'outfit', 'skis', 'trail', 'hat', 'hat'].forEach(function (type) {
+    ['outfit', 'outfit', 'skis', 'trail', 'hat', 'blaster'].forEach(function (type) {
       var cand = rest.filter(function (i) { return i.type === type && daily.indexOf(i) < 0; });
       if (cand.length) daily.push(pick(cand));
     });
     daily.sort(function (a, b) { return RARITY[b.rarity].order - RARITY[a.rarity].order; });
     var winter = [];
     if (isDec) { var hol = pool.filter(function (i) { return i.holiday && featured.indexOf(i) < 0; }); while (winter.length < 4 && hol.length) winter.push(pick(hol)); }
-    return { featured: featured, daily: daily, winter: winter };
+    return { featured: featured, daily: daily, winter: winter, vault: ITEMS.filter(function (i) { return i.always; }) };
   }
   function card(it) {
     var c = document.createElement('a'); c.className = 'card r-' + it.rarity; c.href = 'play/';
     c.innerHTML = '<div class="bg"></div><img alt="" decoding="async"><div class="info"><div class="nm"></div><div class="tp"></div><div class="pr"><i class="mm"></i><span></span></div></div>';
     var im = c.querySelector('img');
-    im.onerror = function () { var ic = document.createElement('div'); ic.className = 'noimg'; ic.textContent = { outfit: '\u{1F9E5}', skis: '\u{1F3BF}', trail: '\u2728', hat: '\u{1F3A9}' }[it.type] || '\u2B50'; im.replaceWith(ic); };
+    im.onerror = function () { var ic = document.createElement('div'); ic.className = 'noimg'; ic.textContent = { outfit: '\u{1F9E5}', skis: '\u{1F3BF}', trail: '\u2728', hat: '\u{1F3A9}', blaster: '\u{1F4A5}' }[it.type] || '\u2B50'; im.replaceWith(ic); };
     im.src = 'items/' + it.id + '.webp';
     c.querySelector('img').alt = it.name;
     c.querySelector('.nm').textContent = it.name;
@@ -309,7 +319,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     if (!ITEMS) return;
     shopDay = dayIndex();
     var sh = shopFor(ITEMS, shopDay);
-    fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
+    fill('shop-vault', sh.vault); fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
     document.getElementById('winter-wrap').classList.toggle('hidden', !sh.winter.length);
   }
   function tick() {

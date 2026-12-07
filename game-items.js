@@ -7,10 +7,13 @@
 //
 //  Fields
 //    id      unique, starts with o_ (outfit) s_ (skis) t_ (trail) h_ (hat)
-//    type    'outfit' | 'skis' | 'trail' | 'hat'
-//    rarity  'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic'
+//    type    'outfit' | 'skis' | 'trail' | 'hat' | 'blaster'
+//    rarity  'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'ultra'
 //    def     true = every new player owns it (the free starter items)
 //    holiday true = only in the December "Winter Mist" section
+//    always  true = always in the Item Shop, in THE VAULT section
+//    exclusive true = never sold; you only get it from a Mist Token
+//    pass    true = never sold; it's a Battle Pass reward (see src/62_pass.js)
 //
 //  Outfit look:  jacket, pants, gloves, helmet, lens, gaiter, boots = colours
 //    jacketPat / pantsPat / helmetPat (pattern), pat2 / pat3 (pattern colours)
@@ -26,6 +29,9 @@
 //    kinds: none sparkle hearts snowflakes bubbles confetti fire lightning rainbow stars gold mist
 //  Hat look:    kind (+ c1 c2 c3 colours for some)
 //    kinds: none beanie party santa cat antlers propeller viking bunny shark crown halo mistcrown
+//  Blaster look: style ('pistol' | 'blaster' | 'cannon'), body, accent, glow colours,
+//    bolt (colour of the shots), shot ('bolt' | 'snowball' | 'confetti'),
+//    optional pat (gold galaxy iridescent ...) and metal: true
 // ============================================================
 
 // Base prices by rarity. Final price = rarity price x type multiplier, rounded to 50.
@@ -36,9 +42,10 @@ const RARITY = {
   epic:      { name: 'EPIC',      price: 1500, order: 3 },
   legendary: { name: 'LEGENDARY', price: 2200, order: 4 },
   mythic:    { name: 'MISTY',     price: 3000, order: 5 },
+  ultra:     { name: 'ULTRA RARE', price: 1000000, order: 6 },
 };
-const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT' };
-const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5 };
+const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER' };
+const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5, blaster: 0.8 };
 
 function itemPrice(it) { return Math.round((RARITY[it.rarity].price * TYPE_MULT[it.type]) / 50) * 50; }
 
@@ -120,4 +127,68 @@ const ITEMS = [
   { id: 'h_crown', type: 'hat', name: 'Royal Crown', rarity: 'legendary', desc: 'Ruler of the mountain.', look: { kind: 'crown' } },
   { id: 'h_halo', type: 'hat', name: 'Halo', rarity: 'legendary', desc: 'Angelic landings.', look: { kind: 'halo' } },
   { id: 'h_mist', type: 'hat', name: 'Mist Crown', rarity: 'mythic', desc: 'Floating crystal crown of the Misty legends.', look: { kind: 'mistcrown' } },
+  // ---------- NEW OUTFITS ----------
+  { id: 'o_sage', type: 'outfit', name: 'Sagebrush', rarity: 'common', desc: 'Desert views from the Slide side.',
+    look: { jacket: '#9caf88', pants: '#c8b48a', gloves: '#6b7a5a', helmet: '#e9e4d4', lens: '#f59e0b', gaiter: '#6b7a5a', boots: '#6b5a3a' } },
+  { id: 'o_whiteout', type: 'outfit', name: 'Whiteout', rarity: 'uncommon', desc: 'Disappear into the storm.',
+    look: { jacket: '#f8fafc', jacketPat: 'camo', pat2: '#cbd5e1', pat3: '#94a3b8', pants: '#f8fafc', pantsPat: 'camo', gloves: '#94a3b8', helmet: '#f8fafc', lens: '#0ea5e9', gaiter: '#cbd5e1', boots: '#94a3b8' } },
+  { id: 'o_tahoe', type: 'outfit', name: 'Tahoe Blue', rarity: 'rare', desc: 'The colour of the lake from the top of Mt. Rose.',
+    look: { jacket: '#1565c0', jacketPat: 'gradient', pat2: '#38bdf8', pat3: '#0d47a1', pants: '#e8f1fb', gloves: '#0d47a1', helmet: '#e8f1fb', lens: '#38bdf8', mirror: true, gaiter: '#0d47a1', boots: '#e8f1fb' } },
+  { id: 'o_rave', type: 'outfit', name: 'Neon Rave', rarity: 'rare', desc: 'Lights, music, fresh tracks.',
+    look: { jacket: '#1a0b2e', jacketPat: 'circuit', pat2: '#ff2fd0', pants: '#1a0b2e', pantsPat: 'circuit', gloves: '#c6ff1a', helmet: '#c6ff1a', lens: '#ff2fd0', gaiter: '#ff2fd0', boots: '#c6ff1a', glow: true } },
+  { id: 'o_lava', type: 'outfit', name: 'Lava Lamp', rarity: 'epic', desc: 'Groovy blobs of molten colour.',
+    look: { jacket: '#ff6b00', jacketPat: 'gradient', pat2: '#ff6b00', pat3: '#9d00ff', pants: '#2b0a3d', gloves: '#ffd23f', helmet: '#9d00ff', lens: '#ffd23f', mirror: true, gaiter: '#2b0a3d', boots: '#ffd23f' } },
+  { id: 'o_storm', type: 'outfit', name: 'Storm Chaser', rarity: 'epic', desc: 'Rides in on the lightning.',
+    look: { jacket: '#1f2937', jacketPat: 'circuit', pat2: '#facc15', pants: '#111827', gloves: '#facc15', helmet: '#374151', helmetMetal: true, lens: '#facc15', mirror: true, gaiter: '#facc15', boots: '#111827', glow: true, extras: ['backpack'] } },
+  { id: 'o_chutes', type: 'outfit', name: 'Chute Sender', rarity: 'legendary', desc: 'Dropped into The Chutes and never looked back.',
+    look: { jacket: '#0b0b0f', jacketPat: 'flames', pat2: '#ef4444', pat3: '#f97316', pants: '#0b0b0f', gloves: '#ef4444', helmet: '#111111', helmetMetal: true, lens: '#ef4444', mirror: true, gaiter: '#ef4444', boots: '#ef4444', glow: true, extras: ['cape'], cape: '#b91c1c' } },
+  { id: 'o_rosegold', type: 'outfit', name: 'Rose Gold', rarity: 'legendary', desc: 'Shiny, pink and very expensive.',
+    look: { jacket: '#e8a0a0', pants: '#3a2a2e', gloves: '#f4c2c2', helmet: '#e8a0a0', helmetMetal: true, lens: '#ffffff', mirror: true, gaiter: '#3a2a2e', boots: '#e8a0a0', metal: true, extras: ['cape'], cape: '#f9a8d4' } },
+  { id: 'o_aurora', type: 'outfit', name: 'Aurora', rarity: 'mythic', desc: 'Northern lights you can ski in.',
+    look: { jacket: '#062a2e', jacketPat: 'gradient', pat2: '#22d3ee', pat3: '#a855f7', pants: '#0b1026', pantsPat: 'galaxy', gloves: '#22d3ee', helmet: '#0b1026', helmetPat: 'galaxy', lens: '#a855f7', mirror: true, gaiter: '#0b1026', boots: '#22d3ee', glow: true, extras: ['cape'], cape: '#22d3ee' } },
+  // THE VAULT: always in the shop, costs 1,000,000 Mist Money
+  { id: 'o_diamond', type: 'outfit', name: 'Diamond Emperor', rarity: 'ultra', always: true, desc: 'One million Mist Money. Only the richest skier on the mountain wears this.',
+    look: { jacket: '#e0f2fe', jacketPat: 'diamond', pants: '#0f172a', pantsPat: 'diamond', gloves: '#ffffff', helmet: '#f0f9ff', helmetPat: 'diamond', helmetMetal: true, lens: '#7dd3fc', mirror: true, gaiter: '#0f172a', boots: '#ffffff', glow: true, extras: ['cape'], cape: '#f0f9ff' } },
+  // Mist Token reward (never sold)
+  { id: 'o_token', type: 'outfit', name: 'Token Royale', rarity: 'mythic', exclusive: true, desc: 'Proof you found a Mist Token. 1 in 100,000.',
+    look: { jacket: '#ffcc33', jacketPat: 'gold', pants: '#3b2a6b', pantsPat: 'iridescent', gloves: '#a855f7', helmet: '#ffcc33', helmetMetal: true, lens: '#a855f7', mirror: true, gaiter: '#3b2a6b', boots: '#a855f7', glow: true, extras: ['cape'], cape: '#a855f7' } },
+  // ---------- NEW SKIS ----------
+  { id: 's_check', type: 'skis', name: 'Checkmate', rarity: 'common', desc: 'Black and white, every move counts.', look: { base: '#ffffff', pat: 'checker', c1: '#111111', c2: '#ffffff' } },
+  { id: 's_neon', type: 'skis', name: 'Rave Sticks', rarity: 'uncommon', desc: 'They glow. Obviously.', look: { base: '#111827', pat: 'stripe', c1: '#ff2fd0', c2: '#c6ff1a', glow: true } },
+  { id: 's_tahoe', type: 'skis', name: 'Lake Tahoe', rarity: 'rare', desc: 'Deep blue, wrapped in white.', look: { base: '#0d47a1', pat: 'ribbon', c1: '#38bdf8', c2: '#ffffff' } },
+  { id: 's_rose', type: 'skis', name: 'Rose Gold Planks', rarity: 'epic', desc: 'Polished to a mirror shine.', look: { base: '#e8a0a0', pat: 'diag', c1: '#fff1f2', metal: true } },
+  { id: 's_storm', type: 'skis', name: 'Storm Rider', rarity: 'epic', desc: 'Thunder under your boots.', look: { base: '#1f2937', pat: 'bolt', c1: '#facc15', glow: true } },
+  // ---------- NEW TRAILS ----------
+  { id: 't_lake', type: 'trail', name: 'Lake Effect', rarity: 'uncommon', desc: 'Bubbles straight out of Lake Tahoe.', look: { kind: 'bubbles', colors: ['#38bdf8', '#0ea5e9', '#e0f2fe'] } },
+  { id: 't_petals', type: 'trail', name: 'Rose Petals', rarity: 'rare', desc: 'Every run is a bouquet.', look: { kind: 'hearts', colors: ['#fb7185', '#f43f5e', '#fda4af'] } },
+  { id: 't_neon', type: 'trail', name: 'Glow Stick', rarity: 'epic', desc: 'Crack it and send it.', look: { kind: 'lightning', colors: ['#c6ff1a', '#ff2fd0', '#22d3ee'] } },
+  { id: 't_aurora', type: 'trail', name: 'Aurora Wake', rarity: 'legendary', desc: 'Paint the sky behind you.', look: { kind: 'mist', colors: ['#22d3ee', '#a855f7', '#4ade80'] } },
+  // ---------- NEW HATS ----------
+  { id: 'h_tahoe', type: 'hat', name: 'Tahoe Beanie', rarity: 'common', desc: 'Lake blue with a big white pom.', look: { kind: 'beanie', c1: '#1565c0', c2: '#ffffff' } },
+  { id: 'h_fox', type: 'hat', name: 'Arctic Fox', rarity: 'uncommon', desc: 'Snow-white ears for snow-white runs.', look: { kind: 'cat', c1: '#f8fafc', c2: '#cbd5e1' } },
+  { id: 'h_neonprop', type: 'hat', name: 'Neon Propeller', rarity: 'rare', desc: 'Lifts you exactly zero centimetres.', look: { kind: 'propeller', c1: '#111827', c2: '#ff2fd0', c3: '#c6ff1a' } },
+  { id: 'h_rosecrown', type: 'hat', name: 'Rose Crown', rarity: 'legendary', desc: 'Royalty, but make it pink.', look: { kind: 'crown', c1: '#f4a6b0' } },
+  // ---------- BLASTERS ----------
+  { id: 'b_mist', type: 'blaster', name: 'Mist Blaster', rarity: 'common', def: true, desc: 'Zap the Yeti, pop balloons, wipe out your friends.', look: { style: 'pistol', body: '#eef2f7', accent: '#2f6fe4', glow: '#6ff2e2', bolt: '#6ff2e2', shot: 'bolt' } },
+  { id: 'b_snow', type: 'blaster', name: 'Snowballer', rarity: 'common', desc: 'Fires perfectly packed snowballs.', look: { style: 'cannon', body: '#dbeafe', accent: '#60a5fa', glow: '#ffffff', bolt: '#ffffff', shot: 'snowball' } },
+  { id: 'b_frost', type: 'blaster', name: 'Frostbite', rarity: 'uncommon', desc: 'Ice-cold bolts.', look: { style: 'blaster', body: '#0f172a', accent: '#38bdf8', glow: '#7dd3fc', bolt: '#bae6fd', shot: 'bolt' } },
+  { id: 'b_neon', type: 'blaster', name: 'Neon Zapper', rarity: 'rare', desc: 'Pew pew, but brighter.', look: { style: 'blaster', body: '#111827', accent: '#ff2fd0', glow: '#c6ff1a', bolt: '#c6ff1a', shot: 'bolt' } },
+  { id: 'b_party', type: 'blaster', name: 'Party Popper', rarity: 'epic', desc: 'Every hit is a celebration.', look: { style: 'cannon', body: '#a855f7', accent: '#facc15', glow: '#f472b6', bolt: '#facc15', shot: 'confetti' } },
+  { id: 'b_gold', type: 'blaster', name: 'Golden Blaster', rarity: 'legendary', desc: 'Solid gold. Shoots gold.', look: { style: 'blaster', body: '#ffcc33', pat: 'gold', metal: true, accent: '#1a1a1a', glow: '#fff2a8', bolt: '#ffd700', shot: 'bolt' } },
+  { id: 'b_star', type: 'blaster', name: 'Star Cannon', rarity: 'legendary', desc: 'Fires tiny galaxies.', look: { style: 'cannon', body: '#1b0f3a', pat: 'galaxy', accent: '#7c3aed', glow: '#f0abfc', bolt: '#c4b5fd', shot: 'bolt' } },
+  { id: 'b_token', type: 'blaster', name: 'Token Blaster', rarity: 'mythic', exclusive: true, desc: 'Only Mist Token finders carry this.', look: { style: 'blaster', body: '#7ff0e6', pat: 'iridescent', accent: '#ffcc33', glow: '#ffd700', bolt: '#ffd700', shot: 'bolt' } },
+  // ---------- BATTLE PASS REWARDS (never sold) ----------
+  { id: 'o_scout', type: 'outfit', name: 'Season Scout', rarity: 'rare', pass: true, desc: 'Battle Pass tier 1. Every legend starts somewhere.',
+    look: { jacket: '#0ea5e9', jacketPat: 'stripes', pat2: '#ffffff', pants: '#0b2540', gloves: '#ffffff', helmet: '#0ea5e9', lens: '#facc15', gaiter: '#0b2540', boots: '#ffffff', extras: ['backpack'] } },
+  { id: 'h_season', type: 'hat', name: 'Season Beanie', rarity: 'uncommon', pass: true, desc: 'Battle Pass tier 2.', look: { kind: 'beanie', c1: '#0ea5e9', c2: '#facc15' } },
+  { id: 't_blizzard', type: 'trail', name: 'Blizzard', rarity: 'rare', pass: true, desc: 'Battle Pass tier 3. Bring the storm.', look: { kind: 'snowflakes', colors: ['#ffffff', '#bae6fd', '#7dd3fc'] } },
+  { id: 'b_icicle', type: 'blaster', name: 'Icicle', rarity: 'epic', pass: true, desc: 'Battle Pass tier 4. Pointy and freezing.', look: { style: 'blaster', body: '#e0f2fe', accent: '#0ea5e9', glow: '#bae6fd', bolt: '#e0f2fe', shot: 'snowball' } },
+  { id: 's_season', type: 'skis', name: 'Season Sticks', rarity: 'epic', pass: true, desc: 'Battle Pass tier 6.', look: { base: '#0b2540', pat: 'stripe', c1: '#0ea5e9', c2: '#facc15', glow: true } },
+  { id: 'o_frostknight', type: 'outfit', name: 'Frost Knight', rarity: 'epic', pass: true, desc: 'Battle Pass tier 8. Armour made of glacier ice.',
+    look: { jacket: '#dff4ff', jacketPat: 'crystal', pat2: '#38bdf8', pants: '#1e3a5f', gloves: '#bae6fd', helmet: '#cbd5e1', helmetMetal: true, lens: '#38bdf8', mirror: true, gaiter: '#1e3a5f', boots: '#bae6fd', metal: true, extras: ['cape'], cape: '#38bdf8' } },
+  { id: 't_northern', type: 'trail', name: 'Northern Glow', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 11.', look: { kind: 'stars', colors: ['#4ade80', '#22d3ee', '#a855f7', '#ffffff'] } },
+  { id: 'h_icecrown', type: 'hat', name: 'Ice Crown', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 13.', look: { kind: 'crown', c1: '#bfe9ff' } },
+  { id: 'b_aurora', type: 'blaster', name: 'Aurora Blaster', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 16. Shoots the northern lights.', look: { style: 'cannon', body: '#062a2e', pat: 'galaxy', accent: '#22d3ee', glow: '#4ade80', bolt: '#4ade80', shot: 'bolt' } },
+  { id: 'o_champion', type: 'outfit', name: 'Season Champion', rarity: 'mythic', pass: true, desc: 'Battle Pass tier 20. You maxed the pass.',
+    look: { jacket: '#0b2540', jacketPat: 'galaxy', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffcc33', helmet: '#ffcc33', helmetMetal: true, lens: '#22d3ee', mirror: true, gaiter: '#0b2540', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#0ea5e9' } },
 ];

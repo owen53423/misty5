@@ -2,7 +2,7 @@
 //  Item helpers + pattern textures (the item list is in game-items.js)
 // ============================================================
 const ITEM = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
-const DEFAULT_EQUIP = { outfit: 'o_rookie', skis: 's_classic', trail: 't_none', hat: 'h_none' };
+const DEFAULT_EQUIP = { outfit: 'o_rookie', skis: 's_classic', trail: 't_none', hat: 'h_none', blaster: 'b_mist' };
 
 // ---------------- Pattern textures ----------------
 const patCache = new Map();
@@ -63,6 +63,18 @@ function patternTexture(kind, base, c2, c3, w = 256, h = 128) {
     case 'galaxy': {
       for (let i = 0; i < 9; i++) { const x = rnd() * w, y = rnd() * h, r = 20 + rnd() * 50; const gr = g.createRadialGradient(x, y, 0, x, y, r); const cs = ['rgba(168,85,247,0.55)', 'rgba(59,130,246,0.5)', 'rgba(236,72,153,0.45)']; gr.addColorStop(0, cs[i % 3]); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
       g.fillStyle = '#fff'; for (let i = 0; i < 120; i++) { const s = rnd() < 0.1 ? 2.2 : 1; g.fillRect(rnd() * w, rnd() * h, s, s); }
+      emissive = true;
+      break;
+    }
+    case 'diamond': {
+      const cols = ['rgba(255,255,255,0.8)', 'rgba(186,230,253,0.65)', 'rgba(125,211,252,0.5)', 'rgba(240,171,252,0.45)', 'rgba(255,255,255,0.3)', 'rgba(167,243,208,0.4)'];
+      for (let i = 0; i < 110; i++) {
+        const x = rnd() * w, y = rnd() * h, sz = 8 + rnd() * 24;
+        g.fillStyle = cols[i % cols.length]; g.beginPath();
+        g.moveTo(x, y - sz); g.lineTo(x + sz * (0.4 + rnd() * 0.4), y + rnd() * sz * 0.3); g.lineTo(x - sz * (0.3 + rnd() * 0.4), y + sz * 0.6); g.closePath(); g.fill();
+      }
+      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 46; i++) { const x = rnd() * w, y = rnd() * h, r = 2 + rnd() * 4; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); }
       emissive = true;
       break;
     }

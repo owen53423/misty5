@@ -7,7 +7,7 @@ function dayIndex(d = new Date()) { return Math.floor((d.getTime() - d.getTimezo
 function msToMidnight() { const d = new Date(); const m = new Date(d); m.setHours(24, 0, 0, 0); return m - d; }
 function defaultSave() {
   return {
-    v: 1, mm: SETTINGS.startingMistMoney, lifetimeMM: 0, welcomed: false,
+    v: 1, mm: SETTINGS.startingMistMoney, lifetimeMM: 0, welcomed: false, map: 'misty',
     owned: ITEMS.filter((i) => i.def).map((i) => i.id),
     equip: Object.assign({}, DEFAULT_EQUIP),
     best: { yeti: 0, free: 0, score: 0, speed: 0 },
@@ -15,6 +15,8 @@ function defaultSave() {
     daily: { day: -1, ids: [], prog: {}, done: {} },
     milestones: {},
     seenShopDay: -1, seenItems: [],
+    tokens: 0, codes: [], creator: '', netName: '',
+    pass: { season: 1, owned: false, xp: 0, claimed: [] },
     settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false },
     updatedAt: 0,
   };
@@ -26,12 +28,23 @@ function sanitizeSave(d) {
   if (typeof d.mm === 'number' && isFinite(d.mm)) s.mm = Math.max(0, Math.floor(d.mm));
   if (typeof d.lifetimeMM === 'number') s.lifetimeMM = Math.max(0, d.lifetimeMM);
   s.welcomed = !!d.welcomed;
+  if (typeof d.map === 'string' && MAPS[d.map]) s.map = d.map;
   if (Array.isArray(d.owned)) for (const id of d.owned) if (ITEM[id] && !s.owned.includes(id)) s.owned.push(id);
   if (d.equip && typeof d.equip === 'object') for (const k of Object.keys(DEFAULT_EQUIP)) if (ITEM[d.equip[k]] && s.owned.includes(d.equip[k])) s.equip[k] = d.equip[k];
   for (const grp of ['best', 'stats']) if (d[grp]) for (const k of Object.keys(s[grp])) if (typeof d[grp][k] === 'number') s[grp][k] = d[grp][k];
   if (d.daily && typeof d.daily.day === 'number') { s.daily.day = d.daily.day; s.daily.ids = Array.isArray(d.daily.ids) ? d.daily.ids.filter((x) => typeof x === 'string') : []; s.daily.prog = Object.assign({}, d.daily.prog || {}); s.daily.done = Object.assign({}, d.daily.done || {}); }
   if (d.milestones && typeof d.milestones === 'object') s.milestones = Object.assign({}, d.milestones);
   if (typeof d.seenShopDay === 'number') s.seenShopDay = d.seenShopDay;
+  if (typeof d.tokens === 'number') s.tokens = Math.max(0, Math.floor(d.tokens));
+  if (Array.isArray(d.codes)) s.codes = d.codes.filter((c) => typeof c === 'string').slice(0, 50);
+  if (typeof d.creator === 'string') s.creator = d.creator.slice(0, 24);
+  if (typeof d.netName === 'string') s.netName = d.netName.slice(0, 32);
+  if (d.pass && typeof d.pass === 'object') {
+    s.pass.season = typeof d.pass.season === 'number' ? d.pass.season : 1;
+    s.pass.owned = !!d.pass.owned;
+    s.pass.xp = typeof d.pass.xp === 'number' && isFinite(d.pass.xp) ? Math.max(0, d.pass.xp) : 0;
+    s.pass.claimed = Array.isArray(d.pass.claimed) ? d.pass.claimed.filter((t) => typeof t === 'number') : [];
+  }
   if (d.settings) {
     if (['auto', 'low', 'med', 'high'].includes(d.settings.quality)) s.settings.quality = d.settings.quality;
     for (const k of ['music', 'sfx']) if (typeof d.settings[k] === 'number') s.settings[k] = clamp(d.settings[k], 0, 1);
@@ -102,7 +115,7 @@ const Cloud = {
 function shopFor(day) {
   const rnd = mulberry32(day * 1013 + 77);
   const pick = (arr) => arr.splice(Math.floor(rnd() * arr.length), 1)[0];
-  const pool = ITEMS.filter((i) => !i.def);
+  const pool = ITEMS.filter((i) => !i.def && !i.always && !i.exclusive && !i.pass);
   const isDec = new Date().getMonth() === 11;
   const featPool = pool.filter((i) => ['epic', 'legendary', 'mythic'].includes(i.rarity) && i.type === 'outfit');
   const featured = [pick(featPool)];
@@ -110,7 +123,7 @@ function shopFor(day) {
   featured.push(pick(feat2Pool));
   const rest = pool.filter((i) => !featured.includes(i) && !(isDec && i.holiday));
   const daily = [];
-  for (const type of ['outfit', 'outfit', 'skis', 'trail', 'hat', 'hat']) {
+  for (const type of ['outfit', 'outfit', 'skis', 'trail', 'hat', 'blaster']) {
     const cand = rest.filter((i) => i.type === type && !daily.includes(i));
     if (cand.length) daily.push(pick(cand));
   }
@@ -120,7 +133,22 @@ function shopFor(day) {
     const hol = pool.filter((i) => i.holiday && !featured.includes(i));
     while (winter.length < 4 && hol.length) winter.push(pick(hol));
   }
-  return { featured, daily, winter };
+  const vault = ITEMS.filter((i) => i.always);
+  return { featured, daily, winter, vault };
+}
+// ---- Support-a-Creator codes (from game-settings.js) ----
+function normCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function redeemCode(raw) {
+  const code = normCode(raw);
+  if (!code) return { ok: false, msg: 'Type a creator code first' };
+  let reward = 0;
+  for (const k of Object.keys(CREATOR_CODES)) if (normCode(k) === code) reward = CREATOR_CODES[k];
+  if (!reward) return { ok: false, msg: 'That creator code doesn\'t exist' };
+  if (save.codes.includes(code)) { save.creator = code; persist(); return { ok: false, msg: 'You already used ' + code + '. You\'re still supporting them!' }; }
+  save.codes.push(code); save.creator = code;
+  save.mm += reward; save.lifetimeMM += reward;
+  persist();
+  return { ok: true, code, reward };
 }
 
 // ---- daily challenges & milestones ----
@@ -140,6 +168,8 @@ const CHALLENGES = [
   { id: 'grabs5', text: 'Land 5 grabs', type: 'grabs', target: 5, reward: 250 },
   { id: 'yeti120', text: 'Survive 2 minutes with the Yeti chasing', type: 'yetiTime', target: 120, perRun: true, reward: 400 },
   { id: 'tricks20', text: 'Land 20 tricks', type: 'tricks', target: 20, reward: 300 },
+  { id: 'pop15', text: 'Pop 15 balloons with your blaster', type: 'balloons', target: 15, reward: 300 },
+  { id: 'stun3', text: 'Stun the Yeti 3 times', type: 'stuns', target: 3, reward: 350 },
 ];
 const CH = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
 const MILESTONES = [

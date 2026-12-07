@@ -10,7 +10,7 @@ const QUALITY = {
   high: { key: 'high', label: 'ULTRA',       pr: Math.min(window.devicePixelRatio || 1, 1.75), ds: 2, dx: 2, viewDist: 1120, shadows: 2048, treeDensity: 1.0, particles: 1, mist: true, snow: 2400 },
 };
 let Q = QUALITY.med;
-let renderer, scene, camera, hemi, sun, sky, backdrop;
+let renderer, scene, camera, hemi, sun, sky, backdrop, lake = null;
 let dynPR = 1;           // dynamic resolution scale
 const MAT = {}, GEO = {}, TEX = {};
 
@@ -53,6 +53,7 @@ function initRenderer() {
   makeSharedGeometry();
   sky = makeSky(); scene.add(sky);
   backdrop = makeBackdrop(); scene.add(backdrop);
+  makeLake();
   window.addEventListener('resize', onResize);
   onResize();
 }
@@ -87,6 +88,11 @@ function applyPreset(p) {
   backdrop.material.uniforms.uFog.value.copy(srgb(p.fog));
   backdrop.material.uniforms.uSun.value.copy(sunDir);
   backdrop.material.uniforms.uWarm.value.copy(srgb(p.sunCol));
+  if (lake) {
+    const lu = lake.material.uniforms;
+    lu.uFog.value.copy(srgb(p.fog)); lu.uSky.value.copy(srgb(p.horizon)); lu.uSun.value.copy(sunDir); lu.uSunCol.value.copy(srgb(p.sunCol));
+    lu.uFogD.value = p.fogD;
+  }
   if (MAT.mist) MAT.mist.color.setHex(p.mist);
 }
 
@@ -132,7 +138,9 @@ function makeSky() {
 // ---------------- Distant mountain ring ----------------
 function makeBackdrop() {
   const pos = [], col = [], haze = [], idx = [];
-  const rings = [{ R: 2350, base: 300, amp: 600, hz: [1, 0.62, 0.38], seed: 3 }, { R: 2750, base: 430, amp: 780, hz: [1, 0.78, 0.56], seed: 9 }];
+  const bd = MAP.backdrop;
+  const rings = [{ R: 2350, base: bd[0].base, amp: bd[0].amp, hz: [1, 0.62, 0.38], seed: bd[0].seed }, { R: 2750, base: bd[1].base, amp: bd[1].amp, hz: [1, 0.78, 0.56], seed: bd[1].seed }];
+  const bottom = MAP.lake ? -(MAP.lake.depth + 380) : -260;
   let vbase = 0;
   for (const rg of rings) {
     const N = 220;
@@ -142,7 +150,7 @@ function makeBackdrop() {
       const n = ridged2(ca * 2.2 + rg.seed, sa * 2.2 - rg.seed, 4);
       const h = rg.base + rg.amp * Math.pow(n, 1.7);
       const facet = 0.78 + 0.22 * Math.sin(th * 23 + n * 9);
-      const rows = [[-260, rg.hz[0], 0.55, 1], [rg.base * 0.55, rg.hz[1], 0.62, 1], [h, rg.hz[2], 1.0, facet]];
+      const rows = [[bottom, rg.hz[0], 0.55, 1], [rg.base * 0.55, rg.hz[1], 0.62, 1], [h, rg.hz[2], 1.0, facet]];
       for (const [y, hz, snow, fc] of rows) {
         pos.push(ca * rg.R, y, sa * rg.R);
         const rock = [0.42, 0.48, 0.60], white = [0.93, 0.95, 1.0];
@@ -178,6 +186,44 @@ function makeBackdrop() {
   m.frustumCulled = false;
   return m;
 }
+
+// swap the distant mountains (and lake) when the map changes
+function rebuildBackdrop() {
+  scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.dispose();
+  backdrop = makeBackdrop(); scene.add(backdrop);
+  makeLake();
+  applyPreset(preset);
+}
+
+// ---------------- Lake (Mt. Rose: Lake Tahoe far below) ----------------
+function makeLake() {
+  if (lake) { scene.remove(lake); lake.geometry.dispose(); lake.material.dispose(); lake = null; }
+  if (!MAP.lake) return;
+  const g = new THREE.CircleGeometry(3200, 96);
+  g.rotateX(-Math.PI / 2);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uFog: { value: V3() }, uSky: { value: V3() }, uDeep: { value: srgb(0x0a4796) }, uSun: { value: V3() }, uSunCol: { value: V3() }, uTime: { value: 0 }, uFogD: { value: 0.001 } },
+    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uFog, uSky, uDeep, uSun, uSunCol; uniform float uTime, uFogD; varying vec3 vW;
+      void main(){
+        vec3 v = cameraPosition - vW; float d = length(v); v /= d;
+        float w1 = sin(vW.x * 0.045 + uTime * 0.7) * sin(vW.z * 0.05 - uTime * 0.5);
+        float w2 = sin(vW.x * 0.13 - uTime * 1.1 + vW.z * 0.07);
+        vec3 n = normalize(vec3(w1 * 0.035 + w2 * 0.02, 1.0, w2 * 0.03));
+        float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+        vec3 col = mix(uDeep, uSky, 0.12 + 0.7 * fres);
+        vec3 r = reflect(-v, n);
+        col += uSunCol * pow(max(dot(r, uSun), 0.0), 220.0) * 2.0;
+        float f = uFogD * 0.36 * d;
+        gl_FragColor = vec4(mix(col, uFog, clamp(1.0 - exp(-f * f), 0.0, 0.9)), 1.0);
+      }`,
+    fog: false, toneMapped: false,
+  });
+  lake = new THREE.Mesh(g, mat);
+  lake.frustumCulled = false;
+  scene.add(lake);
+}
+function lakeLevel(s) { return baseH(Math.max(0, s)) - MAP.lake.depth; }
 
 // ---------------- Procedural textures ----------------
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }

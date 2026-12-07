@@ -96,6 +96,16 @@ const AudioSys = {
         this.noiseHit('bandpass', 700, 0.8, t, 0.1, 0.4, 1.4, null, 300);
         break;
       }
+      case 'zap': this.tone('square', 1500, 260, t, 0.002, 0.07, 0.13); this.tone('sawtooth', 900, 140, t, 0.002, 0.05, 0.12); break;
+      case 'snowshot': this.noiseHit('lowpass', 900, 0.8, t, 0.004, 0.32, 0.12); this.tone('sine', 220, 90, t, 0.003, 0.18, 0.1); break;
+      case 'pop': this.noiseHit('highpass', 2500, 0.7, t, 0.001, 0.4, 0.07); this.tone('triangle', 1700, 2400, t, 0.002, 0.1, 0.08); break;
+      case 'hit': this.tone('square', 1320, 0, t, 0.002, 0.08, 0.06); this.tone('square', 1760, 0, t + 0.06, 0.002, 0.08, 0.08); break;
+      case 'stun': for (let i = 0; i < 4; i++) this.tone('triangle', 520 + i * 90, 380 + i * 60, t + i * 0.07, 0.004, 0.1, 0.14); break;
+      case 'token': {
+        [0, 4, 7, 11, 12, 16, 19, 23, 24].forEach((n, i) => { this.tone('triangle', 659 * Math.pow(2, n / 12), 0, t + i * 0.06, 0.004, 0.15, 0.5); this.tone('sine', 1318 * Math.pow(2, n / 12), 0, t + i * 0.06 + 0.03, 0.004, 0.06, 0.6); });
+        this.noiseHit('highpass', 8000, 0.5, t, 0.02, 0.15, 1.4);
+        break;
+      }
       default: break;
     }
   },

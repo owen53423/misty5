@@ -176,7 +176,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .hud-score{font:400 40px/1 var(--head);letter-spacing:1px;text-shadow:0 2px 12px rgba(0,0,0,.45)}
 .hud-score small{font:800 12px var(--body);letter-spacing:2px;margin-left:5px;opacity:.85}
 .hud-combo{font:400 34px/1 var(--head);color:var(--yellow);text-shadow:0 2px 12px rgba(0,0,0,.5);min-height:34px}
-.hud-yeti{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(420px,60vw);text-align:center}
+.hud-yeti{position:absolute;left:50%;top:66px;transform:translateX(-50%);width:min(420px,60vw);text-align:center}
 .yeti-track{position:relative;height:16px;border-radius:99px;background:rgba(4,10,30,.6);border:2px solid rgba(255,255,255,.35);overflow:visible}
 .yeti-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#ff3b5c,#ffb43c)}
 .yeti-ico{position:absolute;top:50%;width:34px;height:34px;transform:translate(-50%,-50%);border-radius:50%;background:#eef4ff;border:3px solid #ff3b5c;display:flex;align-items:center;justify-content:center;font:900 13px var(--body);color:#0b1530}
@@ -300,6 +300,66 @@ input[type=range]{width:160px;accent-color:#ffd93b}
   .locker-panel{top:4px;bottom:6px}
 }
 
+
+/* ---- new: ultra rarity, vault, creator code ---- */
+:root{--c-ultra:#ffffff}
+.r-ultra{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 26px rgba(125,211,252,.55)}
+.r-ultra .bg{background:conic-gradient(from 0deg,#7dd3fc,#f0abfc,#fde68a,#86efac,#7dd3fc);animation:ultraHue 5s linear infinite}
+@keyframes ultraHue{to{filter:hue-rotate(360deg)}}
+.vault{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.vault .card{aspect-ratio:16/11}.vault .card .nm{font-size:30px}
+.vault-title{color:#e0f2fe;text-shadow:0 0 16px rgba(125,211,252,.6)}
+.creator{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.creator input,.pt-join input{font:400 26px var(--head);letter-spacing:3px;text-transform:uppercase;padding:8px 12px 4px;border-radius:10px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:#fff;width:220px}
+#cc-status{font:800 14px var(--body);color:#a7f3d0}
+/* ---- battle pass ---- */
+.pass-panel{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(980px,96vw);max-height:calc(100% - 24px);display:flex;flex-direction:column}
+.pass-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.pass-title small{display:block;font:800 12px var(--body);letter-spacing:2px;color:#7dd3fc}
+.pass-title span{font:400 40px/1 var(--head);letter-spacing:2px;transform:skewX(-6deg);display:inline-block;background:linear-gradient(90deg,#7dd3fc,#fde68a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pass-prog{flex:1;min-width:200px}
+.pass-tier{font:400 24px var(--head);letter-spacing:2px}
+.pass-tier b{color:var(--yellow)}
+.pass-bar{height:14px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:4px 0}
+.pass-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#fde68a);border-radius:999px;transition:width .4s}
+.pass-xp{font:800 12px var(--body);color:var(--muted);letter-spacing:1px}
+.pass-note{font:700 14px var(--body);color:#cfe0ff;margin:10px 0}
+.pass-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));grid-auto-rows:170px;gap:10px;overflow-y:auto;min-height:0;flex:1 1 auto;padding:2px 2px 10px;touch-action:pan-y}
+.tier{position:relative;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.05);overflow:hidden;display:flex;flex-direction:column}
+.tier .tn{position:absolute;left:6px;top:4px;z-index:3;font:400 22px var(--head);text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.tier .card{flex:1;border:none;border-radius:0;aspect-ratio:auto}
+.tier .card .tp{display:none}.tier .card .info{padding-bottom:26px}
+.tier .mmr{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:400 26px var(--head);background:radial-gradient(circle at 50% 40%,rgba(111,242,226,.35),rgba(10,26,63,.2))}
+.tier .mmr .mm-ico{width:40px;height:40px}
+.tier .st{position:absolute;inset:auto 0 0 0;z-index:3;text-align:center;font:400 16px var(--head);letter-spacing:1px;padding:3px 0 1px;background:rgba(4,10,30,.82)}
+.tier.got{border-color:#4ade80}.tier.got .st{color:#4ade80}
+.tier.locked{filter:saturate(.6) brightness(.8)}
+.tier.next{border-color:var(--yellow);box-shadow:0 0 18px rgba(255,217,59,.35)}
+/* ---- party ---- */
+.pt-me{display:flex;align-items:center;gap:10px}
+.pt-me b{font:400 22px var(--head);letter-spacing:1px;color:var(--yellow)}
+.pt-note{font:700 14px/1.5 var(--body);color:#cfe0ff;margin:12px 0}
+.pt-join{display:flex;gap:10px;margin-top:12px;align-items:center}
+.pt-join input{flex:1;width:auto}
+.pt-code-big{text-align:center;margin:10px 0}
+.pt-code-big small{display:block;font:800 12px var(--body);letter-spacing:3px;color:var(--muted)}
+.pt-code-big b{font:400 72px/1 var(--head);letter-spacing:12px;color:var(--yellow)}
+.pt-mem{display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--line);font:800 15px var(--body)}
+.pt-mem .lead{color:var(--yellow)}
+#btn-party .badge{display:inline-block;margin-left:8px;min-width:22px;padding:1px 6px;border-radius:999px;background:#4ade80;color:#06210f;font:900 14px var(--body)}
+.hud-party{margin-top:8px;font:800 13px var(--body);background:rgba(4,10,30,.55);border-radius:10px;padding:6px 10px;min-width:170px}
+.hud-party div{display:flex;justify-content:space-between;gap:12px}
+.hud-party .me{color:var(--yellow)}
+.res-pass{margin-top:8px;font:800 14px var(--body);color:#7dd3fc;text-align:center}
+.res-party{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.res-party .rp{display:flex;justify-content:space-between;font:800 14px var(--body);padding:3px 2px}
+.res-party .rp.me{color:var(--yellow)}
+#t-fire{right:150px;bottom:118px;width:80px;height:80px;font-size:21px;background:linear-gradient(180deg,#ffb3a8,#ff4d3d);color:#fff}
+@media (max-width:820px){.records{grid-template-columns:1fr 1fr 1fr 1fr}.rec b{font-size:17px}.pass-title span{font-size:30px}.vault{grid-template-columns:1fr}}
+@media (max-aspect-ratio:1/1){.pass-panel{top:4px}.pass-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}
+@media (max-width:820px),(max-height:480px){.pass-grid{grid-auto-rows:140px}}
+@media (max-height:480px){.hud-pause{left:auto;right:16px;top:auto;bottom:150px;transform:none}}
+@media (max-aspect-ratio:1/1){.hud-yeti{top:122px}.play-left{bottom:150px}#btn-party{font-size:18px;padding:6px 14px 4px}}
 </style>
 </head>
 <body>
@@ -312,6 +372,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       <div class="hud-speed"><span id="h-speed">0</span><small>KM/H</small></div>
       <div class="hud-dist"><span id="h-dist">0</span><small>M</small></div>
       <div class="hud-zone-name" id="h-zonename"></div>
+      <div class="hud-party hidden" id="h-party"></div>
     </div>
     <div class="hud-tr">
       <div class="hud-mm"><i class="mm-ico"></i><span id="h-mm">0</span></div>
@@ -325,7 +386,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     <div class="hud-zone" id="h-zone"></div>
     <div class="hud-popups" id="h-popups"></div>
     <div class="hud-center" id="h-center"></div>
-    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; IN AIR: ← → SPIN, ↑ ↓ FLIP, SHIFT GRAB &nbsp;·&nbsp; ESC PAUSE</div>
+    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; IN AIR: ← → SPIN, ↑ ↓ FLIP, SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE</div>
     <button class="hud-pause" id="h-pause" title="Pause">II</button>
     <div class="hud-fps hidden" id="h-fps"></div>
   </div>
@@ -333,6 +394,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
   <div id="touch" class="hidden">
     <div id="t-zone"><div id="t-stick"><div id="t-knob"></div></div></div>
     <button class="t-btn" id="t-grab">GRAB</button>
+    <button class="t-btn" id="t-fire">FIRE</button>
     <button class="t-btn" id="t-jump">JUMP</button>
     <div id="t-help">Drag left side: steer · up = tuck · down = brake. In air: drag to spin &amp; flip.</div>
   </div>
@@ -351,6 +413,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <button class="tab active" data-tab="play">PLAY</button>
         <button class="tab" data-tab="locker">LOCKER</button>
         <button class="tab" data-tab="shop">ITEM SHOP<i class="dot hidden" id="shop-dot"></i></button>
+        <button class="tab" data-tab="pass">BATTLE PASS<i class="dot hidden" id="pass-dot"></i></button>
         <button class="tab" data-tab="challenges">CHALLENGES<i class="dot hidden" id="ch-dot"></i></button>
       </nav>
       <div class="topright">
@@ -372,11 +435,17 @@ input[type=range]{width:160px;accent-color:#ffd93b}
             <button class="chip" data-w="golden">GOLDEN HOUR</button>
             <button class="chip" data-w="misty">MISTY</button>
           </div>
+          <div class="panel-title" style="margin-top:8px">MAP</div>
+          <div class="chips" id="maps">
+            <button class="chip active" data-map="misty">MISTY PEAK</button>
+            <button class="chip" data-map="rose">MT. ROSE</button>
+          </div>
         </div>
         <div class="panel records">
           <div class="rec"><small>BEST RUN</small><b id="rec-dist">0 M</b></div>
           <div class="rec"><small>BEST SCORE</small><b id="rec-score">0</b></div>
           <div class="rec"><small>MISTY 5s</small><b id="rec-m5">0</b></div>
+          <div class="rec"><small>MIST TOKENS</small><b id="rec-tok">0</b></div>
         </div>
       </div>
       <div class="daily-strip panel" id="daily-strip">
@@ -385,6 +454,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       </div>
       <div class="play-right">
         <div class="equipped" id="equipped"></div>
+        <button class="btn blue small hidden" id="btn-party"><span>PLAY WITH FRIENDS</span></button>
         <button class="btn play-btn" id="btn-play"><span>DROP IN</span></button>
         <div class="hint-keys" id="play-hint">PRESS ENTER TO DROP IN</div>
       </div>
@@ -396,10 +466,26 @@ input[type=range]{width:160px;accent-color:#ffd93b}
           <button class="cat" data-cat="skis">SKIS</button>
           <button class="cat" data-cat="trail">TRAILS</button>
           <button class="cat" data-cat="hat">HATS</button>
+          <button class="cat" data-cat="blaster">BLASTERS</button>
         </div>
         <div class="grid" id="locker-grid"></div>
         <div class="locker-name" id="locker-name"></div>
         <div class="locker-desc" id="locker-desc"></div>
+      </div>
+    </div>
+    <div class="tabpane hidden" id="tab-pass">
+      <div class="pass-panel panel">
+        <div class="pass-head">
+          <div class="pass-title"><small id="bp-season">SEASON 1</small><span>BATTLE PASS</span></div>
+          <div class="pass-prog">
+            <div class="pass-tier">TIER <b id="bp-tier">0</b> / <span id="bp-max">20</span></div>
+            <div class="pass-bar"><i id="bp-fill"></i></div>
+            <div class="pass-xp" id="bp-xp"></div>
+          </div>
+          <button class="btn" id="bp-buy"><span id="bp-buy-t">BUY</span></button>
+        </div>
+        <div class="pass-note" id="bp-note"></div>
+        <div class="pass-grid" id="bp-grid"></div>
       </div>
     </div>
     <div class="tabpane hidden" id="tab-challenges">
@@ -424,6 +510,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       <div style="margin-left:auto" class="mm-pill big"><i class="mm-ico"></i><span id="s-mm">0</span></div>
     </div>
     <div class="shop-body">
+      <div class="sec-title vault-title">THE VAULT <small>ALWAYS IN STOCK · ULTRA RARE</small></div>
+      <div class="shop-grid vault" id="shop-vault"></div>
       <div class="sec-title">FEATURED <small>TODAY ONLY</small></div>
       <div class="shop-feat" id="shop-feat"></div>
       <div class="winter" id="shop-winter-wrap">
@@ -435,6 +523,12 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       <div class="sec-title" style="margin-top:28px">HOW TO EARN <i class="mm-ico" style="margin-left:2px"></i> MIST MONEY</div>
       <div class="panel" style="font:700 15px var(--body);line-height:1.7;color:#d7e2ff">
         <span id="shop-earn"></span>
+      </div>
+      <div class="sec-title">SUPPORT A CREATOR</div>
+      <div class="panel creator">
+        <input id="cc-input" maxlength="16" placeholder="CREATOR CODE" autocomplete="off" spellcheck="false" aria-label="Creator code">
+        <button class="btn small blue" id="cc-btn"><span>ENTER</span></button>
+        <span id="cc-status"></span>
       </div>
     </div>
   </div>
@@ -465,11 +559,32 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <div class="row"><span>Screen shake</span><div class="seg" id="set-shake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="set-fps"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px"><span>Controls</span>
-          <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · In the air: ← → spin, ↑ ↓ flip, SHIFT / F grab (direction picks the grab) · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
+          <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · In the air: ← → spin, ↑ ↓ flip, SHIFT / F grab (direction picks the grab) · E, X or click: fire your blaster · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
         <div class="row hidden" id="row-install"><span>Install Misty 5 as an app</span><button class="btn small blue" id="btn-install"><span>INSTALL</span></button></div>
         <div class="row hidden" id="row-site"><span>Misty 5 website</span><a class="btn small ghost" id="link-site" href="../" style="text-decoration:none"><span>OPEN</span></a></div>
         <div class="row"><span id="cloud-note" style="color:var(--muted);font-weight:700">Progress saves on this device.</span></div>
         <div class="btn-col"><button class="btn" id="set-close"><span>DONE</span></button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="s-party" class="screen hidden">
+    <div class="center-wrap">
+      <div class="dialog">
+        <h2>PLAY WITH FRIENDS</h2>
+        <div class="row"><span>Your name</span><span class="pt-me"><b id="pt-name"></b><button class="btn small ghost" id="pt-shuffle"><span>SHUFFLE</span></button></span></div>
+        <div id="pt-out">
+          <p class="pt-note">Make a party and share the code with your friends, or type a friend's code to join. Up to 8 players, each on their own device. Everyone gets a random name and there's no chat.</p>
+          <div class="btn-col"><button class="btn" id="pt-create"><span>CREATE PARTY</span></button></div>
+          <div class="pt-join"><input id="pt-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Party code"><button class="btn blue" id="pt-join"><span>JOIN</span></button></div>
+        </div>
+        <div id="pt-in" class="hidden">
+          <div class="pt-code-big"><small>PARTY CODE</small><b id="pt-codev">----</b></div>
+          <div id="pt-members"></div>
+          <p class="pt-note" id="pt-status"></p>
+          <div class="btn-col"><button class="btn ghost" id="pt-leave"><span>LEAVE PARTY</span></button></div>
+        </div>
+        <div class="btn-col"><button class="btn" id="pt-close"><span>DONE</span></button></div>
       </div>
     </div>
   </div>
@@ -496,6 +611,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <div id="r-badge"></div>
         <div class="res-lines" id="r-lines"></div>
         <div class="res-total"><span>MIST MONEY EARNED</span><span><i class="mm-ico"></i><b id="r-total">0</b></span></div>
+        <div class="res-pass" id="r-pass"></div>
+        <div class="res-party hidden" id="r-party"></div>
         <div class="res-btns">
           <button class="btn" id="r-again"><span>RUN IT BACK</span></button>
           <button class="btn blue" id="r-shop"><span>ITEM SHOP</span></button>

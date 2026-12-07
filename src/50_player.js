@@ -21,12 +21,12 @@ const _F = V3(), _A = V3(), _T = V3(), _D = V3(), _prev = V3();
 const player = {
   rig: null,
   pos: V3(), vel: V3(), heading: 0, speed: 0, state: 'idle', grounded: true,
-  input: { x: 0, y: 0, jump: false, grab: false, brake: false, tuck: false },
+  input: { x: 0, y: 0, jump: false, grab: false, brake: false, tuck: false, fire: false },
   prevJump: false, jumpCharge: 0, turnRate: 0, prevHeading: 0, pushing: 0,
   airT: 0, spin: 0, flip: 0, spinVel: 0, flipVel: 0, grabType: null, grabT: 0, takeoffSwitch: false, flipArmed: true, airMaxH: 0,
   rail: null, railT: 0, railSpeed: 0, railDist: 0, railStyle: 0, railStyleChanged: false, railStartStyle: 0, sparkAcc: 0,
   crashT: 0, tumbleVel: V3(), tumbleRot: V3(), tumble: V3(), invuln: 0,
-  switchStance: false, trackLast: V3(), trackBreak: true, drawY: 0, lastZoneK: -99,
+  switchStance: false, trackLast: V3(), trackBreak: true, drawY: 0, lastZoneK: -99, aimT: 0, aimYaw: 0,
   init() {
     this.rig = buildRig();
     scene.add(this.rig.root);
@@ -41,7 +41,7 @@ const player = {
     this.prevHeading = this.heading;
     this.state = 'ground'; this.grounded = true;
     this.spin = this.flip = this.spinVel = this.flipVel = 0;
-    this.jumpCharge = 0; this.invuln = 0; this.switchStance = false;
+    this.jumpCharge = 0; this.invuln = 0; this.switchStance = false; this.aimT = 0;
     this.tumble.set(0, 0, 0);
     this.rail = null;
     this.trackBreak = true;
@@ -359,10 +359,10 @@ const player = {
       for (const o of seg.orbs) {
         if (o.taken || Math.abs(o.s - s) > 2.5) continue;
         const dx = o.x - this.pos.x, dz = o.z - this.pos.z, dy = o.y - (this.pos.y + 0.9);
-        if (dx * dx + dz * dz < 3.2 && Math.abs(dy) < 2.3) {
+        if (dx * dx + dz * dz < (o.token ? 6 : 3.2) && Math.abs(dy) < (o.token ? 3 : 2.3)) {
           o.taken = true; hideOrb(o);
           FX.burst('orb', o.x, o.y, o.z);
-          Game.onOrb();
+          if (o.token) Game.onToken(o); else Game.onOrb();
         }
       }
       for (const r of seg.rings) {
@@ -425,7 +425,10 @@ const player = {
       speed: sp,
       idle: st === 'idle',
       wave: this.wave || 0,
+      aim: this.aimT > 0 && st !== 'crash' ? 1 : 0,
+      aimYaw: clamp(this.aimYaw, -2.4, 2.4),
     };
+    if (this.aimT > 0) this.aimT -= dt;
     poseRig(r, P, dt);
     // blink when invulnerable
     r.root.visible = !(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 === 0);

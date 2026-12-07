@@ -63,7 +63,7 @@ const yeti = {
     scene.add(root);
   },
   reset(enabled) {
-    this.enabled = enabled; this.active = false; this.crumbs = []; this.gap = 999; this.t = 0; this.mode = 'chase';
+    this.enabled = enabled; this.active = false; this.crumbs = []; this.gap = 999; this.t = 0; this.mode = 'chase'; this.stunT = 0; this.immuneT = 0;
     this.root.visible = false;
   },
   record(s, x) {
@@ -83,6 +83,17 @@ const yeti = {
     this.root.visible = true;
     this.place(0.016);
   },
+  // hit by a blaster: frozen for a moment, then immune for a bit so it can't be stun-locked
+  stun() {
+    if (!this.active || this.mode !== 'chase') return false;
+    if (this.immuneT > 0) { AudioSys.play('sketchy'); return false; }
+    this.stunT = SETTINGS.yetiStunSeconds; this.immuneT = SETTINGS.yetiStunSeconds + 2.2;
+    this.s = Math.max(0, this.s - 8); this.v *= 0.5;
+    AudioSys.play('stun');
+    FX.burst('roar', this.pos.x, this.pos.y + 1, this.pos.z);
+    Game.onYetiStun();
+    return true;
+  },
   place(dt) {
     const x = this.xAt(this.s), z = -this.s;
     const ahead = this.xAt(this.s + 4);
@@ -98,10 +109,12 @@ const yeti = {
     const skS = -sk.pos.z;
     this.gap = skS - this.s;
     let target = SETTINGS.yetiSpeed + this.t * SETTINGS.yetiSpeedUp;
-    if (this.gap > 170) target += (this.gap - 170) * 0.09;
-    if (this.gap < 30) target = Math.max(target, skSpeed * 0.96 + 1.5);
-    this.v = approach(this.v, target, 7 * dt);
-    if (this.mode === 'chase') this.s += this.v * dt;
+    if (this.gap > 200) target += (this.gap - 200) * 0.07;
+    if (this.gap < 30) target = Math.max(target, skSpeed * 0.9 + 0.5);
+    if (this.immuneT > 0) this.immuneT -= dt;
+    if (this.stunT > 0) { this.stunT -= dt; this.v = Math.min(this.v, 8); }
+    else this.v = approach(this.v, target, 7 * dt);
+    if (this.mode === 'chase' && this.stunT <= 0) this.s += this.v * dt;
     this.place(dt);
     // animation
     const P = this.parts;
@@ -112,6 +125,7 @@ const yeti = {
     for (const a of P.arms) { a.sh.rotation.x = -sw * 1.0 * a.sd * run + (this.roarT > 0 || this.mode === 'catch' ? -2.6 : 0); a.sh.rotation.z = a.sd * (0.25 + (this.roarT > 0 ? 0.5 : 0)); a.el.rotation.x = -0.5 - Math.abs(sw) * 0.4; }
     P.body.position.y = 1.95 + Math.abs(Math.cos(this.phase)) * 0.25 * run;
     P.body.rotation.x = -0.32 * run;
+    P.body.rotation.z = this.stunT > 0 ? Math.sin(this.t * 16) * 0.28 : 0;
     P.head.rotation.y = Math.sin(this.t * 2.3) * 0.15;
     const roaring = this.roarT > 0 || this.mode === 'catch';
     P.jaw.rotation.x = roaring ? 0.45 + Math.sin(this.t * 30) * 0.06 : 0.08 + Math.abs(sw) * 0.08;

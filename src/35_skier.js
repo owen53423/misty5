@@ -84,7 +84,10 @@ function buildRig() {
     r.legs.push({ side, hip, knee, ankle, ski });
   }
   // smoothed animation state
-  r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0 };
+  // blaster: one copy in the right hand (shown while shooting), one on the back
+  r.blasterHand = new THREE.Group(); r.arms[1].hand.add(r.blasterHand);
+  r.blasterBack = new THREE.Group(); r.blasterBack.position.set(0.08, 0.3, 0.17); r.blasterBack.rotation.set(0.2, 0, -0.55); r.spine.add(r.blasterBack);
+  r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0, aim: 0, aimYaw: 0 };
   return r;
 }
 
@@ -94,7 +97,7 @@ function setPatMat(m, color, pat, c2, c3, glow) {
   if (pat) {
     const pt = patternTexture(pat, color, c2, c3);
     m.map = pt.tex; m.color.set(0xffffff);
-    if (pt.emissive && glow) { m.emissiveMap = pt.tex; m.emissive.set(0xffffff); m.emissiveIntensity = pat === 'iridescent' ? 0.3 : 0.6; }
+    if (pt.emissive && glow) { m.emissiveMap = pt.tex; m.emissive.set(0xffffff); m.emissiveIntensity = pat === 'iridescent' ? 0.3 : pat === 'diamond' ? 0.35 : 0.6; }
   } else { m.map = null; m.color.set(color); }
   m.metalness = 0; m.roughness = 0.7;
   m.needsUpdate = true;
@@ -121,6 +124,48 @@ function applyEquip(r, equip) {
   M.ski.needsUpdate = true;
   buildExtras(r, L);
   buildHat(r, ITEM[equip.hat] || ITEM.h_none);
+  setBlaster(r, ITEM[equip.blaster] || ITEM.b_mist);
+}
+// ---------- blasters ----------
+function blasterMats(L) {
+  const body = L.pat
+    ? new THREE.MeshStandardMaterial({ map: patternTexture(L.pat, L.body, L.accent, L.glow, 128, 64).tex, roughness: L.metal ? 0.25 : 0.45, metalness: L.metal ? 0.85 : 0.1 })
+    : stdMat(L.body, { roughness: 0.45, metalness: L.metal ? 0.8 : 0.1 });
+  return { body, accent: stdMat(L.accent, { roughness: 0.4, metalness: 0.3 }), glow: new THREE.MeshStandardMaterial({ color: L.glow, emissive: L.glow, emissiveIntensity: 1.6, roughness: 0.3 }) };
+}
+// built pointing along -Z with the grip down, about 0.45 m long
+function buildBlasterModel(L) {
+  const g = new THREE.Group(), M = blasterMats(L);
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  const st = L.style || 'blaster';
+  if (st === 'pistol') {
+    add(new THREE.BoxGeometry(0.07, 0.09, 0.26), M.body, 0, 0.02, -0.06);
+    add(new THREE.CylinderGeometry(0.022, 0.026, 0.14, 10), M.accent, 0, 0.035, -0.24, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.055, 0.13, 0.06), M.accent, 0, -0.07, 0.03, 0.25);
+    add(new THREE.BoxGeometry(0.074, 0.025, 0.12), M.glow, 0, 0.075, -0.05);
+    add(new THREE.SphereGeometry(0.022, 10, 8), M.glow, 0, 0.035, -0.315);
+  } else if (st === 'cannon') {
+    add(new THREE.CylinderGeometry(0.065, 0.078, 0.36, 14), M.body, 0, 0.03, -0.12, Math.PI / 2);
+    add(new THREE.TorusGeometry(0.07, 0.016, 8, 18), M.glow, 0, 0.03, -0.3);
+    add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 14), M.accent, 0, 0.03, 0.03, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.05, 0.13, 0.06), M.accent, 0, -0.07, 0.0, 0.25);
+    add(new THREE.SphereGeometry(0.03, 10, 8), M.glow, 0, 0.11, -0.08);
+  } else {
+    add(new THREE.BoxGeometry(0.08, 0.1, 0.34), M.body, 0, 0.02, -0.09);
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.16), M.accent, 0, 0.03, -0.32);
+    add(new THREE.BoxGeometry(0.084, 0.03, 0.2), M.glow, 0, 0.0, -0.1);
+    add(new THREE.BoxGeometry(0.03, 0.05, 0.12), M.accent, 0, 0.1, -0.06);
+    add(new THREE.BoxGeometry(0.055, 0.13, 0.06), M.accent, 0, -0.08, 0.04, 0.25);
+    add(new THREE.SphereGeometry(0.022, 10, 8), M.glow, 0, 0.03, -0.41);
+  }
+  return g;
+}
+function setBlaster(r, it) {
+  clearGroup(r.blasterHand); clearGroup(r.blasterBack);
+  const L = it.look;
+  const inHand = buildBlasterModel(L); inHand.rotation.x = -Math.PI / 2; inHand.position.set(0, -0.06, -0.02); r.blasterHand.add(inHand);
+  const onBack = buildBlasterModel(L); onBack.scale.setScalar(0.9); r.blasterBack.add(onBack);
+  r.blasterHand.visible = false;
 }
 function clearGroup(g) {
   for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); } }); }
@@ -235,8 +280,8 @@ function buildHat(r, hat) {
       break;
     }
     case 'crown': {
-      const gold = stdMat('#ffcc33', { metalness: 0.9, roughness: 0.25 });
-      add(new THREE.CylinderGeometry(0.11, 0.105, 0.07, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), 0, 0.03, 0);
+      const gold = stdMat(L.c1 || '#ffcc33', { metalness: 0.9, roughness: 0.25 });
+      add(new THREE.CylinderGeometry(0.11, 0.105, 0.07, 18, 1, true), new THREE.MeshStandardMaterial({ color: L.c1 || 0xffcc33, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), 0, 0.03, 0);
       for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; add(new THREE.ConeGeometry(0.022, 0.07, 6), gold, Math.cos(a) * 0.105, 0.095, Math.sin(a) * 0.105); }
       ['#ef4444', '#3b82f6', '#22c55e'].forEach((c, i) => { const a = Math.PI * 1.5 + (i - 1) * 0.6; add(new THREE.SphereGeometry(0.016, 8, 6), stdMat(c, { roughness: 0.15, metalness: 0.3 }), Math.cos(a) * 0.112, 0.03, Math.sin(a) * 0.112); });
       break;
@@ -289,12 +334,14 @@ function poseRig(r, P, dt) {
   A.wave = damp(A.wave, P.wave || 0, 4, dt);
   A.skiYaw = damp(A.skiYaw, P.skiYaw || 0, 10, dt);
   A.push = P.push || 0;
+  A.aim = damp(A.aim, P.aim || 0, 16, dt);
+  if (P.aim) A.aimYaw = dampAngle(A.aimYaw, P.aimYaw || 0, 14, dt); else A.aimYaw = damp(A.aimYaw, 0, 6, dt);
   const tuck = A.tuck, cr = A.crouch, air = A.air, gr = A.grab, fl = A.flail;
   const pelvisY = lerp(0.9, 0.62, tuck) - cr * 0.24 - air * 0.05 + (P.idle ? 0.01 + Math.sin(r.time * 1.8) * 0.006 : 0);
   const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02;
   const spinePitch = lerp(0.28, 1.08, tuck) + cr * 0.32 + air * 0.15 + gr * 0.4 - (P.idle ? 0.2 : 0);
   r.pelvis.position.set(0, pelvisY, pelvisZ);
-  r.spine.rotation.set(-spinePitch, 0, -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4);
+  r.spine.rotation.set(-spinePitch * (1 - A.aim * 0.5), A.aimYaw * A.aim, -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4);
   r.neck.rotation.set(spinePitch * 0.75 - 0.08, A.look, 0);
   r.lean.rotation.z = A.lean;
   // legs (IK keeps boots on the skis)
@@ -335,8 +382,13 @@ function poseRig(r, P, dt) {
     if (A.brake > 0.01) { out += 0.3 * A.brake; pitch -= 0.15 * A.brake; }
     if (A.push > 0) pitch += Math.sin(r.time * 9 + (sd > 0 ? 0 : Math.PI)) * 0.6 * A.push;
     if (fl > 0.01) { pitch += Math.sin(r.time * 12 + sd * 3) * 1.6 * fl; out += (1.2 + Math.sin(r.time * 9 + sd) * 0.5) * fl; }
+    if (sd > 0 && A.aim > 0.01) {
+      const sp2 = spinePitch * (1 - A.aim * 0.5);
+      pitch = lerp(pitch, Math.PI / 2 + sp2, A.aim); out = lerp(out, 0.04, A.aim); elbow = lerp(elbow, 0.05, A.aim);
+    }
     arm.sh.rotation.set(pitch, 0, sd * out);
     arm.el.rotation.x = elbow;
+    if (sd > 0) { const showGun = A.aim > 0.3; arm.pole.visible = !showGun; if (r.blasterHand) { r.blasterHand.visible = showGun; r.blasterBack.visible = !showGun; } }
     const poleAbs = lerp(-0.5, -1.3, tuck) - gr * 0.5;
     arm.pole.rotation.set(poleAbs - (pitch - spinePitch + elbow), 0, -sd * 0.08);
   }

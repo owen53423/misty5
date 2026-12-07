@@ -13,10 +13,10 @@ const SETTINGS = {
   mistMoneyPerCheckpoint: 50,   // each kilometre arch you pass
 
   // ---- The Yeti (Yeti Run mode) ----
-  yetiWakesAt: 900,             // metres down the mountain before it shows up
-  yetiStartsBehind: 160,        // how far behind you it starts, in metres
-  yetiSpeed: 21.5,              // starting speed in metres per second (21.5 = 77 km/h)
-  yetiSpeedUp: 0.062,           // extra speed it gains every second of the chase
+  yetiWakesAt: 1200,            // metres down the mountain before it shows up
+  yetiStartsBehind: 220,        // how far behind you it starts, in metres
+  yetiSpeed: 19,                // starting speed in metres per second (19 = 68 km/h)
+  yetiSpeedUp: 0.04,            // extra speed it gains every second of the chase
 
   // ---- Skiing ----
   topSpeed: 46,                 // fastest you can go, metres per second (46 = 166 km/h)
@@ -24,4 +24,24 @@ const SETTINGS = {
   jumpPower: 1,                 // 1 = normal, 1.5 = 50% bigger jumps
   spinSpeed: 7.6,               // how fast you spin in the air
   flipSpeed: 6.6,               // how fast you flip in the air
+
+  // ---- Blasters ----
+  blasterFireRate: 4,           // shots per second while you hold fire
+  yetiStunSeconds: 1.3,         // how long a hit freezes the Yeti
+  balloonPoints: 50,            // trick points for popping a balloon
+
+  // ---- Mist Token ----
+  mistTokenChance: 100000,      // 1 in this many Mist orbs is secretly a Mist Token
+  mistTokenReward: 5000,        // Mist Money for finding one (you also get 2 exclusive skins)
+
+  // ---- Battle Pass ----
+  battlePassPrice: 50000,       // Mist Money to buy the Battle Pass
+  battlePassXpPerTier: 1500,    // XP needed for each of the 20 tiers
+};
+
+// ---- Support-a-Creator codes ----
+// Type a code in the Item Shop to get this much Mist Money.
+// Each player can use each code once. Spaces and capitals don't matter.
+const CREATOR_CODES = {
+  DOG53: 400000,
 };

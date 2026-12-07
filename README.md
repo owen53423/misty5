@@ -1,6 +1,6 @@
 # Misty 5
 
-A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, and spend your Mist Money in the Item Shop.
+A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, blast balloons, ski Mt. Rose above Lake Tahoe, party up with friends, level the Battle Pass and spend your Mist Money in the Item Shop.
 
 **Play it:** https://owen53423.github.io/misty5/
 
@@ -20,12 +20,16 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 
 | File | What's in it |
 | --- | --- |
-| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed, when the Yeti wakes up, top speed, jump power, spin and flip speed |
-| `game-items.js` | Every skin in the Item Shop: outfits, skis, trails and hats, with their colours and rarity |
+| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
+| `game-items.js` | Every skin: outfits, skis, trails, hats and blasters, with their colours and rarity. Also the Vault skin, Mist Token rewards and Battle Pass rewards |
+| `src/05_maps.js` | The maps: Misty Peak and Mt. Rose (zone names, steepness, trees, Lake Tahoe, sign names) |
+| `src/62_pass.js` | The Battle Pass tiers and what each one gives |
 | `homepage/index.html` | The website's front page |
 | `src/game.html` | The game's menus, buttons and colours (HTML and CSS) |
 | `src/50_player.js` | How the skier moves, jumps, grinds and does tricks |
 | `src/55_yeti.js` | The Yeti |
+| `src/57_blaster.js` | Blasters, shots, balloons |
+| `src/65_net.js` | Multiplayer parties |
 | `src/10_terrain.js` | The mountain: slopes, jumps, rails, trees and zones |
 | `src/90_main.js` | Scoring, Mist Money payouts, the camera |
 | `src/70_ui.js` | The menus, Item Shop screen and Locker |
@@ -35,6 +39,13 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 ### Add a new skin
 
 Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `name`, and change its colours. Colours are codes like `#ff3b30`; search "color picker" to find the code for any colour. Then commit. The new skin joins the shop rotation by itself, and its price comes from its rarity. The comment at the top of the file lists every pattern, hat and trail you can use.
+
+### Fun things to change
+
+- **Creator codes:** in `game-settings.js`, add a line inside `CREATOR_CODES` like `MYCODE: 1000,`. Each player can use each code once.
+- **Battle Pass price:** `battlePassPrice` in `game-settings.js`. Rewards are in `src/62_pass.js`.
+- **Mist Token odds:** `mistTokenChance` in `game-settings.js` (100000 means 1 in 100,000 orbs). Set it to 5 to test it, then put it back.
+- **The Vault skin:** the item with `always: true` in `game-items.js`. Its price comes from the `ultra` rarity.
 
 ### If something breaks
 
