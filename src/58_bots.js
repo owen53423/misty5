@@ -28,7 +28,8 @@ const Bots = {
     const outfits = pool('outfit'), skis = pool('skis'), hats = pool('hat'), blasters = pool('blaster');
     for (let i = 0; i < n; i++) {
       const nm = names.splice(Math.floor(Math.random() * names.length), 1)[0];
-      const eq = Object.assign({}, DEFAULT_EQUIP, { outfit: pickOf(outfits), skis: pickOf(skis), hat: Math.random() < 0.6 ? pickOf(hats) : 'h_none', blaster: pickOf(blasters) });
+      const rides = ITEMS.filter((it) => it.type === 'ride' && !it.def).map((it) => it.id);
+      const eq = Object.assign({}, DEFAULT_EQUIP, { outfit: pickOf(outfits), skis: pickOf(skis), hat: Math.random() < 0.6 ? pickOf(hats) : 'h_none', blaster: pickOf(blasters), ride: Math.random() < 0.35 ? pickOf(rides) : 'r_skis' });
       const rig = buildRig(); applyEquip(rig, eq); scene.add(rig.root);
       const b = {
         name: 'BOT ' + nm, rig, look: ITEM[eq.blaster].look, gun: pickOf(BOT_GUNS),
@@ -39,6 +40,7 @@ const Bots = {
       };
       b.offS = b.fight ? -10 + Math.random() * 30 : 90 + Math.random() * 40;
       b.tag = makeNameTag(b.name, '#fca5a5'); rig.root.add(b.tag);
+      b.tracks = new SkierTracks(260); b.tracks.setKind(rideKindOf(eq));
       this.place(b, 0);
       this.list.push(b);
     }
@@ -47,6 +49,7 @@ const Bots = {
   clear() {
     for (const b of this.list) {
       scene.remove(b.rig.root);
+      if (b.tracks) b.tracks.dispose();
       b.rig.root.traverse((o) => { if (o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose(); });
     }
     this.list.length = 0;
@@ -63,6 +66,7 @@ const Bots = {
     for (const b of this.list) {
       const r = b.rig;
       if (b.state === 'crash') {
+        b.tracks.cut();
         b.crashT += dt;
         b.v = Math.max(0, b.v - 14 * dt); b.s += b.v * dt;
         this.place(b, dt);
@@ -108,6 +112,7 @@ const Bots = {
       if (b.aimT > 0) b.aimT -= dt;
       poseRig(r, { crouch: 0.15, tuck: b.v > 26 ? 0.6 : 0.15, lean: clamp(-b.steer * 2.5, -0.6, 0.6), speed: b.v, aim: b.aimT > 0 ? 1 : 0, aimYaw: b.aimYaw }, dt);
       r.root.visible = !(b.invuln > 0 && Math.floor(b.invuln * 12) % 2 === 0);
+      if (playing) b.tracks.step(b.x, b.z, b.yaw, b.v, false);
       if (playing && b.v > 4 && Q.particles > 0.4) {
         const sk = b.sk || (b.sk = { grounded: true, speed: 0, turnRate: 0, input: { brake: false }, heading: 0, pos: r.root.position, vel: { x: 0, z: 0 } });
         sk.speed = b.v; sk.heading = b.yaw; sk.vel.x = -Math.sin(b.yaw) * b.v; sk.vel.z = -Math.cos(b.yaw) * b.v; sk.turnRate = b.steer * 3;

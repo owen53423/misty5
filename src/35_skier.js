@@ -87,6 +87,9 @@ function buildRig() {
   // blaster: one copy in the right hand (shown while shooting), one on the back
   r.blasterHand = new THREE.Group(); r.arms[1].hand.add(r.blasterHand);
   r.blasterBack = new THREE.Group(); r.blasterBack.position.set(0.08, 0.3, 0.17); r.blasterBack.rotation.set(0.2, 0, -0.55); r.spine.add(r.blasterBack);
+  // rides (snowmobile, sled, tube, snowboard) at ground level under the air pivot: see 36_rides.js
+  r.rideGroup = new THREE.Group(); r.rideGroup.position.y = -0.95; r.air.add(r.rideGroup);
+  r.rideKind = 'skis'; r.rideSpin = 0;
   r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0, aim: 0, aimYaw: 0 };
   return r;
 }
@@ -125,6 +128,7 @@ function applyEquip(r, equip) {
   buildExtras(r, L);
   buildHat(r, ITEM[equip.hat] || ITEM.h_none);
   setBlaster(r, ITEM[equip.blaster] || ITEM.b_mist);
+  setRide(r, ITEM[equip.ride] || ITEM.r_skis);
 }
 // ---------- blasters ----------
 function blasterMats(L) {
@@ -336,6 +340,7 @@ function poseRig(r, P, dt) {
   A.push = P.push || 0;
   A.aim = damp(A.aim, P.aim || 0, 16, dt);
   if (P.aim) A.aimYaw = dampAngle(A.aimYaw, P.aimYaw || 0, 14, dt); else A.aimYaw = damp(A.aimYaw, 0, 6, dt);
+  if (r.rideKind !== 'skis' && A.flail < 0.5) { poseRide(r, P, dt); rigAccessories(r, P, dt, 0.4); return; }
   const tuck = A.tuck, cr = A.crouch, air = A.air, gr = A.grab, fl = A.flail;
   const pelvisY = lerp(0.9, 0.62, tuck) - cr * 0.24 - air * 0.05 + (P.idle ? 0.01 + Math.sin(r.time * 1.8) * 0.006 : 0);
   const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02;
@@ -392,7 +397,10 @@ function poseRig(r, P, dt) {
     const poleAbs = lerp(-0.5, -1.3, tuck) - gr * 0.5;
     arm.pole.rotation.set(poleAbs - (pitch - spinePitch + elbow), 0, -sd * 0.08);
   }
-  // accessories
+  rigAccessories(r, P, dt, spinePitch);
+}
+function rigAccessories(r, P, dt, spinePitch) {
+  const air = r.A.air;
   if (r.propeller) r.propeller.rotation.y += dt * (8 + (P.speed || 0) * 1.2);
   if (r.halo) r.halo.position.y = 0.16 + Math.sin(r.time * 2.5) * 0.012;
   if (r.crown) { r.crown.rotation.y += dt * 1.2; r.crown.position.y = 0.12 + Math.sin(r.time * 2) * 0.01; }

@@ -65,49 +65,115 @@ class ParticleSys {
   }
 }
 
+// ---------------- packed-snow tracks ----------------
+// Each point of a ribbon is a groove across the track: a raised lip of pushed-up snow on each
+// side and smoother, packed snow in the middle. Points live in a ring buffer and are written
+// once, so a long trail costs almost nothing per frame.
+const TRK_U = [0, 0.18, 0.34, 0.66, 0.82, 1];
+const TRK_PACK = lin('#aebfdb'), TRK_LIP = lin('#ffffff'), TRK_SCRAPE = lin('#d3def0');
 class TrackRibbon {
   constructor(max) {
-    this.max = max; this.pts = [];
-    const g = new THREE.BufferGeometry();
-    this.pos = new Float32Array(max * 6); this.col = new Float32Array(max * 8); this.nrm = new Float32Array(max * 6);
-    for (let i = 0; i < max * 2; i++) this.nrm[i * 3 + 1] = 1;
-    this.idx = new Uint16Array((max - 1) * 6);
-    this.pa = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.ca = new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage);
-    this.ia = new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.pa); g.setAttribute('color', this.ca); g.setAttribute('normal', new THREE.BufferAttribute(this.nrm, 3));
+    this.max = max; this.slot = -1; this.prev = -1; this.v = 0; this.lastX = 0; this.lastZ = 0;
+    const V = max * 6, g = new THREE.BufferGeometry();
+    this.pos = new Float32Array(V * 3); this.col = new Float32Array(V * 4); this.nrm = new Float32Array(V * 3);
+    this.uv = new Float32Array(V * 2); this.tread = new Float32Array(V);
+    this.idx = new Uint16Array(max * 30);
+    const attr = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+    this.pa = attr(this.pos, 3); this.ca = attr(this.col, 4); this.na = attr(this.nrm, 3); this.ua = attr(this.uv, 2); this.ta = attr(this.tread, 1);
+    this.ia = attr(this.idx, 1);
+    g.setAttribute('position', this.pa); g.setAttribute('color', this.ca); g.setAttribute('normal', this.na); g.setAttribute('uv', this.ua); g.setAttribute('aTread', this.ta);
     g.setIndex(this.ia);
     g.setDrawRange(0, 0);
     this.mesh = new THREE.Mesh(g, MAT.track);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 1;
+    this.count = 0;
   }
-  clear() { this.pts.length = 0; this.mesh.geometry.setDrawRange(0, 0); }
-  add(x, y, z, lx, lz, brk, t) {
-    this.pts.push({ x, y, z, lx, lz, brk, t });
-    if (this.pts.length > this.max) this.pts.shift();
-  }
-  update(now) {
-    const n = this.pts.length, hw = 0.055, C = TRACK_COL;
-    let k = 0;
-    for (let i = 0; i < n; i++) {
-      const p = this.pts[i];
-      const a = clamp(0.55 * (1 - (now - p.t) / 28), 0, 0.55);
-      this.pos[i * 6] = p.x - p.lx * hw; this.pos[i * 6 + 1] = p.y; this.pos[i * 6 + 2] = p.z - p.lz * hw;
-      this.pos[i * 6 + 3] = p.x + p.lx * hw; this.pos[i * 6 + 4] = p.y; this.pos[i * 6 + 5] = p.z + p.lz * hw;
-      for (let s = 0; s < 2; s++) { const o = i * 8 + s * 4; this.col[o] = C[0]; this.col[o + 1] = C[1]; this.col[o + 2] = C[2]; this.col[o + 3] = a; }
-      if (i > 0 && !p.brk) {
-        const a0 = (i - 1) * 2, b0 = a0 + 1, a1 = i * 2, b1 = a1 + 1;
-        this.idx[k++] = a0; this.idx[k++] = a1; this.idx[k++] = b0;
-        this.idx[k++] = b0; this.idx[k++] = a1; this.idx[k++] = b1;
-      }
+  clear() { this.slot = -1; this.prev = -1; this.count = 0; this.idx.fill(0); this.ia.needsUpdate = true; this.mesh.geometry.setDrawRange(0, 0); }
+  // st: track style (half width hw, lip width bw, tread), deep 0..1 (powder = deep), scrape 0..1 (braking)
+  add(x, y, z, lx, lz, brk, st, deep, scrape) {
+    const s = (this.slot + 1) % this.max, base = s * 6;
+    const hw = st.hw * (1 + scrape * 1.4), bw = st.bw * (0.7 + deep * 0.8) * (1 + scrape * 0.6);
+    const lip = 0.012 + deep * 0.05 * (st.lift || 1), pack = deep * 0.55 + 0.3;
+    const offs = [-(hw + bw), -hw, -hw * 0.45, hw * 0.45, hw, hw + bw];
+    const ys = [0.01, lip + 0.012, 0.016, 0.016, lip + 0.012, 0.01];
+    // normals: lips face outward, the walls of the groove face inward
+    const tilt = [-0.35, 0, 0.55, -0.55, 0, 0.35];
+    if (!brk && this.prev >= 0) this.v += Math.hypot(x - this.lastX, z - this.lastZ) / 2;
+    this.lastX = x; this.lastZ = z;
+    const C = scrape > 0.5 ? TRK_SCRAPE : TRK_PACK;
+    for (let j = 0; j < 6; j++) {
+      const k = base + j, o = offs[j];
+      this.pos[k * 3] = x + lx * o; this.pos[k * 3 + 1] = y + ys[j]; this.pos[k * 3 + 2] = z + lz * o;
+      const t = -tilt[j] * (0.6 + deep * 0.6), nl = Math.hypot(t, 1);
+      this.nrm[k * 3] = lx * t / nl; this.nrm[k * 3 + 1] = 1 / nl; this.nrm[k * 3 + 2] = lz * t / nl;
+      const edge = j === 0 || j === 5, lipV = j === 1 || j === 4;
+      const c = edge || lipV ? TRK_LIP : C, a = edge ? 0 : lipV ? 0.75 : pack * (scrape > 0.5 ? 0.7 : 1);
+      this.col[k * 4] = c[0]; this.col[k * 4 + 1] = c[1]; this.col[k * 4 + 2] = c[2]; this.col[k * 4 + 3] = a;
+      this.uv[k * 2] = TRK_U[j]; this.uv[k * 2 + 1] = this.v;
+      this.tread[k] = st.tread ? 1 : 0;
     }
-    this.pa.needsUpdate = this.ca.needsUpdate = this.ia.needsUpdate = true;
-    this.mesh.geometry.setDrawRange(0, k);
+    // join to the previous point (5 quads across), or leave a gap after a jump
+    const I = this.idx, q = s * 30;
+    if (!brk && this.prev >= 0) {
+      const a0 = this.prev * 6, b0 = base;
+      for (let j = 0; j < 5; j++) {
+        const o = q + j * 6;
+        // wound so the top faces the sky
+        I[o] = a0 + j; I[o + 1] = a0 + j + 1; I[o + 2] = b0 + j;
+        I[o + 3] = a0 + j + 1; I[o + 4] = b0 + j + 1; I[o + 5] = b0 + j;
+      }
+    } else I.fill(0, q, q + 30);
+    // the oldest point is gone, so the point after it can't join to it any more
+    const nx = ((s + 1) % this.max) * 30;
+    I.fill(0, nx, nx + 30);
+    this.slot = s; this.prev = s; this.count = Math.min(this.max, this.count + 1);
+    for (const at of [this.pa, this.ca, this.na, this.ua, this.ta]) at.needsUpdate = true;
+    this.ia.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, this.max * 30);
   }
+  dispose() { this.mesh.geometry.dispose(); }
 }
-const TRACK_COL = lin('#bccbe2');
+// how each kind of ride marks the snow: lines across (metres from the middle), groove half width, lip width
+const TRACK_STYLE = {
+  skis:       { lines: [-0.13, 0.13], hw: 0.05, bw: 0.04 },
+  snowboard:  { lines: [0], hw: 0.15, bw: 0.06 },
+  sled:       { lines: [0], hw: 0.25, bw: 0.07 },
+  tube:       { lines: [0], hw: 0.42, bw: 0.1, lift: 0.6 },
+  snowmobile: { lines: [0], hw: 0.3, bw: 0.09, tread: true, lift: 1.3 },
+};
+// powder stays deep, groomed park snow barely dents
+const TRACK_DEEP = { powder: 1, forest: 0.75, canyon: 0.6, moguls: 0.45, park: 0.3 };
+// all the tracks one skier leaves behind
+class SkierTracks {
+  constructor(maxPts) {
+    this.ribbons = [new TrackRibbon(maxPts), new TrackRibbon(maxPts)];
+    for (const r of this.ribbons) scene.add(r.mesh);
+    this.lx = 0; this.lz = 0; this.brk = true; this.kind = 'skis'; this.zk = -999; this.deep = 0.5;
+  }
+  setKind(kind) { if (TRACK_STYLE[kind] && kind !== this.kind) { this.kind = kind; this.brk = true; } }
+  clear() { for (const r of this.ribbons) r.clear(); this.brk = true; }
+  cut() { this.brk = true; }
+  // call every frame while the skier is on the snow
+  step(x, z, heading, speed, brake) {
+    if (speed < 1) return;
+    const dx = x - this.lx, dz = z - this.lz;
+    if (!this.brk && dx * dx + dz * dz < 0.45) return;
+    if (!this.brk && dx * dx + dz * dz > 64) this.brk = true;   // teleported (respawn): start a new track
+    const st = TRACK_STYLE[this.kind] || TRACK_STYLE.skis;
+    const k = Math.floor(-z / ZONE_LEN);
+    if (k !== this.zk) { this.zk = k; this.deep = TRACK_DEEP[zoneTypeOf(k)] ?? 0.5; }
+    const fx = -Math.sin(heading), fz = -Math.cos(heading), lx = -fz, lz = fx;
+    const scrape = brake && speed > 4 ? 1 : 0;
+    st.lines.forEach((off, i) => {
+      const px = x + lx * off, pz = z + lz * off;
+      this.ribbons[i].add(px, visualH(px, pz) + featureH(px, pz), pz, lx, lz, this.brk, st, this.deep, scrape);
+    });
+    this.lx = x; this.lz = z; this.brk = false;
+  }
+  dispose() { for (const r of this.ribbons) { scene.remove(r.mesh); r.dispose(); } }
+}
 
 const TRAIL_DEF = {
   sparkle:    { sys: 'A', shape: 1, rate: 45, life: [0.5, 1.0], size: [0.22, 0.45], grav: -0.3, drag: 1.5, spread: 0.6, up: 0.4, grow: -0.3, a: 1 },
@@ -125,14 +191,13 @@ const TRAIL_DEF = {
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
 const FX = {
-  sysN: null, sysA: null, snow: null, mist: [], tracks: [], pointScale: 600, trailAcc: 0, trailSeq: 0,
+  sysN: null, sysA: null, snow: null, mist: [], tracks: null, pointScale: 600, trailAcc: 0, trailSeq: 0,
   init() {
     const pm = Q.particles;
     this.sysN = new ParticleSys(Math.round(1800 * pm), false);
     this.sysA = new ParticleSys(Math.round(1600 * pm), true);
     scene.add(this.sysN.points, this.sysA.points);
-    this.tracks = [new TrackRibbon(320), new TrackRibbon(320)];
-    for (const t of this.tracks) scene.add(t.mesh);
+    this.tracks = new SkierTracks(900);
     this.initSnow();
     this.initMist();
   },
@@ -140,7 +205,7 @@ const FX = {
     for (const s of [this.sysN, this.sysA]) { scene.remove(s.points); s.points.geometry.dispose(); s.mat.dispose(); }
     scene.remove(this.snow); this.snow.geometry.dispose();
     for (const m of this.mist) scene.remove(m);
-    for (const t of this.tracks) { scene.remove(t.mesh); t.mesh.geometry.dispose(); }
+    if (this.tracks) this.tracks.dispose();
     this.mist = [];
     this.init();
   },
@@ -228,6 +293,20 @@ const FX = {
     }
   },
   // Snow spray while carving / braking
+  // snow thrown up behind a snowmobile track
+  rooster(x, y, z, heading, speed, dt) {
+    if (speed < 5) return;
+    const n = clamp(speed / 40, 0.2, 1) * 70 * dt * Q.particles;
+    let cnt = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+    const fx = -Math.sin(heading), fz = -Math.cos(heading);
+    while (cnt-- > 0) {
+      const lat = (Math.random() - 0.5) * 0.35, back = 1.15 + Math.random() * 0.2;
+      const px = x - fx * back + fz * lat, pz = z - fz * back - fx * lat;
+      const up = 2 + Math.random() * 2.5, bv = 2 + Math.random() * 3;
+      this.sysN.emit(px, y + 0.1, pz, fx * speed * 0.55 - fx * bv, up, fz * speed * 0.55 - fz * bv,
+        0.5 + Math.random() * 0.5, 0.2 + Math.random() * 0.3, 1, 1, 1, 0.7, 7, 5, 2.2, 1.4);
+    }
+  },
   spray(sk, dt) {
     if (!sk.grounded || sk.speed < 4) return;
     const carve = Math.abs(sk.turnRate) * sk.speed;

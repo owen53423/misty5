@@ -6,12 +6,13 @@
 //  rotation automatically (the in-game shop draws its picture).
 //
 //  Fields
-//    id      unique, starts with o_ (outfit) s_ (skis) t_ (trail) h_ (hat)
-//    type    'outfit' | 'skis' | 'trail' | 'hat' | 'blaster'
+//    id      unique, starts with o_ (outfit) s_ (skis) t_ (trail) h_ (hat) b_ (blaster) r_ (ride)
+//    type    'outfit' | 'skis' | 'trail' | 'hat' | 'blaster' | 'ride'
 //    rarity  'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'ultra'
 //    def     true = every new player owns it (the free starter items)
 //    holiday true = only in the December "Winter Mist" section
-//    always  true = always in the Item Shop, in THE VAULT section
+//    always  true = always in the Item Shop (rides go in the RIDES section, the rest in THE VAULT)
+//    price   an exact price in Mist Money (leave it out and the rarity decides)
 //    exclusive true = never sold; you only get it from a Mist Token
 //    pass    true = never sold; it's a Battle Pass reward (see src/62_pass.js)
 //    codeOnly true = never sold; a creator code unlocks it (see CREATOR_CODES in game-settings.js)
@@ -34,6 +35,9 @@
 //    bolt (colour of the shots), shot ('bolt' | 'snowball' | 'confetti'),
 //    optional pat (gold galaxy iridescent ...) and metal: true
 //    gun: which gun you START with (see GUNS below). Leave it out for a pistol.
+//  Ride look:   kind ('skis' | 'snowmobile' | 'sled' | 'tube' | 'snowboard') + colours:
+//    body, accent, seat, stripe (snowmobile) · body, rail, rope (sled) · body, handle (tube)
+//    base, pat, c1, c2 (snowboard, same patterns as skis). How each kind handles: RIDES below.
 // ============================================================
 
 // Base prices by rarity. Final price = rarity price x type multiplier, rounded to 50.
@@ -46,10 +50,25 @@ const RARITY = {
   mythic:    { name: 'MISTY',     price: 3000, order: 5 },
   ultra:     { name: 'ULTRA RARE', price: 1000000, order: 6 },
 };
-const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER' };
-const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5, blaster: 0.8 };
+const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER', ride: 'RIDE' };
+const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5, blaster: 0.8, ride: 4 };
 
-function itemPrice(it) { return Math.round((RARITY[it.rarity].price * TYPE_MULT[it.type]) / 50) * 50; }
+function itemPrice(it) {
+  if (typeof it.price === 'number') return it.price;
+  return Math.round((RARITY[it.rarity].price * TYPE_MULT[it.type]) / 50) * 50;
+}
+
+// Rides: how each kind handles. 1 = the same as skis.
+//   speed = top speed · engine = push forward, so it keeps going on flat snow
+//   turn = steering · grip = carving (low = slides around) · jump = jump height
+//   spin = how fast tricks spin and flip · rails = can it grind rails and boxes
+const RIDES = {
+  skis:       { name: 'SKIS',       speed: 1,    engine: 0,  turn: 1,    grip: 1,    jump: 1,    spin: 1,    rails: true },
+  snowboard:  { name: 'SNOWBOARD',  speed: 1.03, engine: 0,  turn: 1.05, grip: 0.95, jump: 1.05, spin: 1.12, rails: true },
+  sled:       { name: 'SLED',       speed: 1.08, engine: 0,  turn: 0.62, grip: 0.65, jump: 0.85, spin: 0.85, rails: true },
+  tube:       { name: 'SNOW TUBE',  speed: 0.97, engine: 0,  turn: 0.45, grip: 0.45, jump: 0.9,  spin: 0.9,  rails: false },
+  snowmobile: { name: 'SNOWMOBILE', speed: 1.3,  engine: 9,  turn: 0.9,  grip: 1.1,  jump: 0.9,  spin: 0.7,  rails: false },
+};
 
 // Guns: how each kind of blaster shoots. You start with the gun of your equipped blaster
 // (a pistol unless it's a Battle Pass blaster). Mystery boxes on the mountain hand out
@@ -215,4 +234,10 @@ const ITEMS = [
   { id: 'b_aurora', type: 'blaster', name: 'Aurora Blaster', rarity: 'legendary', pass: true, desc: 'Battle Pass tier 16. Starts you with a rapid blaster.', look: { style: 'cannon', body: '#062a2e', pat: 'galaxy', accent: '#22d3ee', glow: '#4ade80', bolt: '#4ade80', shot: 'bolt', gun: 'rapid' } },
   { id: 'o_champion', type: 'outfit', name: 'Season Champion', rarity: 'mythic', pass: true, desc: 'Battle Pass tier 20. You maxed the pass.',
     look: { jacket: '#0b2540', jacketPat: 'galaxy', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffcc33', helmet: '#ffcc33', helmetMetal: true, lens: '#22d3ee', mirror: true, gaiter: '#0b2540', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#0ea5e9' } },
+  // ---- Rides: swap your skis for something else (always in the shop) ----
+  { id: 'r_skis', type: 'ride', name: 'Skis', rarity: 'common', def: true, desc: 'The classic way down, on whichever skis you have on.', look: { kind: 'skis' } },
+  { id: 'r_tube', type: 'ride', name: 'Snow Tube', rarity: 'uncommon', always: true, price: 2500, desc: 'Spins as it goes. Steering is more of a suggestion.', look: { kind: 'tube', body: '#f97316', handle: '#1f2937' } },
+  { id: 'r_sled', type: 'ride', name: 'Racing Sled', rarity: 'rare', always: true, price: 5000, desc: 'Sit down and send it. Super fast in a straight line.', look: { kind: 'sled', body: '#dc2626', rail: '#cbd5e1', rope: '#facc15' } },
+  { id: 'r_snowboard', type: 'ride', name: 'Snowboard', rarity: 'epic', always: true, price: 10000, desc: 'Ride sideways like a pro. Spins a little faster than skis.', look: { kind: 'snowboard', base: '#0ea5e9', pat: 'bolt', c1: '#ffffff', c2: '#facc15' } },
+  { id: 'r_snowmobile', type: 'ride', name: 'Snowmobile', rarity: 'legendary', always: true, price: 40000, desc: 'Engine power: keeps going on flat snow and tops out way faster than skis.', look: { kind: 'snowmobile', body: '#e11d48', accent: '#111827', seat: '#1f2937', stripe: '#fbbf24' } },
 ];

@@ -76,7 +76,7 @@ const fs = require('fs');
 const stop = (msg) => { process.stderr.write(msg + '\n'); process.exit(1); };
 const src = fs.readFileSync('game-settings.js', 'utf8') + '\n' + fs.readFileSync('game-items.js', 'utf8');
 let out;
-try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT, CREATOR_CODES, GUNS, ADMINS: typeof ADMINS === "undefined" ? {} : ADMINS };')(); }
+try { out = new Function(src + '\nreturn { SETTINGS, ITEMS, itemPrice, RARITY, TYPE_MULT, CREATOR_CODES, GUNS, RIDES, ADMINS: typeof ADMINS === "undefined" ? {} : ADMINS };')(); }
 catch (e) { stop('game-settings.js or game-items.js has a mistake: ' + e.message + '\n(A word that should be in quotes, like a colour or rarity, is a common cause.)'); }
 const ids = new Set();
 for (const i of out.ITEMS) {
@@ -87,6 +87,10 @@ for (const i of out.ITEMS) {
   if (!out.TYPE_MULT[i.type]) stop(who + ' has type "' + i.type + '". Use one of: ' + Object.keys(out.TYPE_MULT).join(', ') + '.');
   if (!i.look || typeof i.look !== 'object') stop(who + ' is missing its look: { ... } part.');
   ids.add(i.id);
+}
+for (const i of out.ITEMS) {
+  if (i.price !== undefined && !(typeof i.price === 'number' && i.price >= 0)) stop('Item "' + i.name + '" has price "' + i.price + '". Use a plain number like 40000.');
+  if (i.type === 'ride' && (!i.look || !out.RIDES[i.look.kind])) stop('Ride "' + i.name + '" has kind "' + (i.look && i.look.kind) + '". Use one of: ' + Object.keys(out.RIDES).join(', ') + '.');
 }
 for (const [k, v] of Object.entries(out.ADMINS || {})) {
   if (typeof v !== 'string' || !/^([0-9a-fA-F]{64})?$/.test(v.trim())) stop('Admin ' + k + ' in game-settings.js has "' + v + '". Paste the whole PLAYER ID from the account screen (press COPY PLAYER ID), or leave the quotes empty.');

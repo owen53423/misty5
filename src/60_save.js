@@ -134,8 +134,9 @@ function shopFor(day) {
     const hol = pool.filter((i) => i.holiday && !featured.includes(i));
     while (winter.length < 4 && hol.length) winter.push(pick(hol));
   }
-  const vault = ITEMS.filter((i) => i.always);
-  return { featured, daily, winter, vault };
+  const vault = ITEMS.filter((i) => i.always && i.type !== 'ride');
+  const rides = ITEMS.filter((i) => i.always && i.type === 'ride').sort((a, b) => itemPrice(a) - itemPrice(b));
+  return { featured, daily, winter, vault, rides };
 }
 // ---- Support-a-Creator codes (from game-settings.js) ----
 function normCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }

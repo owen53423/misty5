@@ -2,7 +2,10 @@
 //  Item helpers + pattern textures (the item list is in game-items.js)
 // ============================================================
 const ITEM = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
-const DEFAULT_EQUIP = { outfit: 'o_rookie', skis: 's_classic', trail: 't_none', hat: 'h_none', blaster: 'b_mist' };
+const DEFAULT_EQUIP = { outfit: 'o_rookie', skis: 's_classic', trail: 't_none', hat: 'h_none', blaster: 'b_mist', ride: 'r_skis' };
+// what someone is riding: 'skis', 'snowmobile', 'sled', 'tube' or 'snowboard'
+function rideKindOf(eq) { const it = eq && ITEM[eq.ride]; const k = it && it.look && it.look.kind; return RIDES[k] ? k : 'skis'; }
+function rideStats(kind) { return RIDES[kind] || RIDES.skis; }
 
 // ---------------- Pattern textures ----------------
 const patCache = new Map();

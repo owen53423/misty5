@@ -3,7 +3,7 @@
 // ============================================================
 const AudioSys = {
   ctx: null, master: null, musicBus: null, sfxBus: null, noise: null, ready: false,
-  wind: null, windF: null, carve: null, carveF: null, grind: null, grindF: null,
+  wind: null, windF: null, carve: null, carveF: null, grind: null, grindF: null, engine: null, engineO: null, engineF: null,
   musicVol: 0.55, sfxVol: 0.8, muted: false,
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -30,6 +30,17 @@ const AudioSys = {
     [this.wind, this.windF] = loop('bandpass', 500, 0.7);
     [this.carve, this.carveF] = loop('highpass', 2500, 0.5);
     [this.grind, this.grindF] = loop('bandpass', 3200, 6);
+    // snowmobile engine: two buzzy oscillators through a low-pass filter
+    {
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 2;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 42; o2.frequency.value = 84.6;
+      const g2 = ctx.createGain(); g2.gain.value = 0.35;
+      o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(this.sfxBus);
+      o1.start(); o2.start();
+      this.engine = g; this.engineO = [o1, o2]; this.engineF = f;
+    }
     this.applyVolumes();
     this.ready = true;
     Music.start();
@@ -42,7 +53,7 @@ const AudioSys = {
     this.sfxBus.gain.setTargetAtTime(this.sfxVol, t, 0.05);
   },
   suspend(on) { if (!this.ctx) return; if (on) this.ctx.suspend(); else this.ctx.resume(); },
-  loops(speed, carve, grounded, grinding) {
+  loops(speed, carve, grounded, grinding, engine) {
     if (!this.ready) return;
     const t = this.ctx.currentTime, sf = clamp(speed / 40, 0, 1);
     this.wind.gain.setTargetAtTime(0.02 + sf * sf * 0.32, t, 0.15);
@@ -50,8 +61,12 @@ const AudioSys = {
     this.carve.gain.setTargetAtTime(grounded ? clamp(speed / 30, 0, 1) * (0.05 + carve * 0.2) : 0, t, 0.06);
     this.carveF.frequency.setTargetAtTime(1800 + carve * 2500, t, 0.1);
     this.grind.gain.setTargetAtTime(grinding ? 0.12 : 0, t, 0.03);
+    const ef = 38 + clamp(speed, 0, 70) * 1.6;
+    this.engine.gain.setTargetAtTime(engine ? 0.07 + clamp(speed / 60, 0, 1) * 0.06 : 0, t, 0.12);
+    this.engineO[0].frequency.setTargetAtTime(ef, t, 0.15); this.engineO[1].frequency.setTargetAtTime(ef * 2.01, t, 0.15);
+    this.engineF.frequency.setTargetAtTime(300 + ef * 6, t, 0.15);
   },
-  silenceLoops() { if (!this.ready) return; const t = this.ctx.currentTime; for (const g of [this.wind, this.carve, this.grind]) g.gain.setTargetAtTime(0, t, 0.08); },
+  silenceLoops() { if (!this.ready) return; const t = this.ctx.currentTime; for (const g of [this.wind, this.carve, this.grind, this.engine]) g.gain.setTargetAtTime(0, t, 0.08); },
   // ---- one-shots ----
   env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); },
   tone(type, f0, f1, t, a, peak, d, bus) {

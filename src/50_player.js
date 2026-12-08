@@ -4,6 +4,15 @@
 const G = SETTINGS.gravity;
 const MAX_SPEED = SETTINGS.topSpeed;
 const GRAB_NAME = { safety: 'SAFETY', mute: 'MUTE', tail: 'TAIL', japan: 'JAPAN', indy: 'INDY' };
+// grab names on other rides (these are full trick names, no "GRAB" added)
+const RIDE_GRAB_NAME = {
+  snowboard: { safety: 'MELON', mute: 'METHOD', tail: 'TAIL GRAB', japan: 'JAPAN', indy: 'INDY' },
+  snowmobile: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'HEEL CLICKER', japan: 'CAN CAN', indy: 'NAC NAC' },
+  sled: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE' },
+  tube: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE' },
+};
+// what the local player is riding right now
+function curRide() { return rideStats(rideKindOf(save.equip)); }
 const SHORT_SPIN = { 540: '5', 720: '7', 900: '9', 1080: '10', 1260: '12', 1440: '14', 1620: '16', 1800: '18' };
 function trickName(spinDeg, flips, grab, sw) {
   const nf = Math.abs(flips), front = flips > 0;
@@ -13,7 +22,8 @@ function trickName(spinDeg, flips, grab, sw) {
   else if (spinDeg === 0) name = pre + (front ? 'FRONTFLIP' : 'BACKFLIP');
   else name = pre + (front ? 'MISTY ' : 'CORK ') + (SHORT_SPIN[spinDeg] || String(spinDeg));
   if (sw && name) name = 'SWITCH ' + name;
-  if (grab) name = name ? name + ' ' + GRAB_NAME[grab] : GRAB_NAME[grab] + ' GRAB';
+  const rg = RIDE_GRAB_NAME[rideKindOf(save.equip)];
+  if (grab) name = name ? name + ' ' + (rg || GRAB_NAME)[grab] : rg ? rg[grab] : GRAB_NAME[grab] + ' GRAB';
   return name;
 }
 
@@ -44,9 +54,8 @@ const player = {
     this.jumpCharge = 0; this.invuln = 0; this.switchStance = false; this.aimT = 0; this.hp = SETTINGS.battleHearts;
     this.tumble.set(0, 0, 0);
     this.rail = null;
-    this.trackBreak = true;
     this.drawY = this.pos.y;
-    for (const tr of FX.tracks) tr.clear();
+    FX.tracks.clear();
   },
   // ---------- per-frame (before substeps) ----------
   frameInput(dt) {
@@ -91,7 +100,8 @@ const player = {
     const n = GI.n;
     const spd = this.vel.length(), sf = clamp(spd / 35, 0, 1);
     const tuck = inp.tuck, brake = inp.brake;
-    const rate = lerp(2.6, 1.4, sf) * (tuck ? 0.72 : 1) * (brake ? 1.15 : 1);
+    const R = curRide();
+    const rate = lerp(2.6, 1.4, sf) * (tuck ? 0.72 : 1) * (brake ? 1.15 : 1) * R.turn;
     this.heading += -inp.x * rate * dt;
     _F.set(-Math.sin(this.heading), 0, -Math.cos(this.heading));
     _F.addScaledVector(n, -_F.dot(n)).normalize();
@@ -102,26 +112,30 @@ const player = {
     const sm = Admin.speedMul();
     const mu = (brake ? 0.16 : tuck ? 0.032 : 0.045) * (sm > 1 ? 0.6 : 1);
     if (spd > 0.05) _A.addScaledVector(this.vel, -mu * N / spd);
-    const kd = (brake ? 0.009 : tuck ? 0.0016 : 0.0040) / (sm * sm);
+    const kd = (brake ? 0.009 : tuck ? 0.0016 : 0.0040) / (sm * sm * R.speed * R.speed);
+    const top = MAX_SPEED * sm * R.speed;
     _A.addScaledVector(this.vel, -kd * spd);
     const vf = this.vel.dot(_F);
     const axis = (vf >= -0.3 || spd < 1.5) ? 1 : -1;
     this.switchStance = axis < 0;
     this.pushing = 0;
-    if (tuck && spd < 9) { _A.addScaledVector(_F, 3.4 * axis); this.pushing = 1; }
+    if (R.engine) {
+      // engine: always pulling, tuck (↑) opens the throttle; it fades out near top speed
+      if (!brake) _A.addScaledVector(_F, R.engine * axis * (tuck ? 1.3 : 0.75) * clamp(1 - spd / top, 0, 1));
+    } else if (tuck && spd < 9) { _A.addScaledVector(_F, 3.4 * axis); this.pushing = 1; }
     this.vel.addScaledVector(_A, dt);
     const s2 = this.vel.length();
     if (s2 > 0.05) {
       _T.copy(_F).multiplyScalar(axis);
       const ang = Math.acos(clamp(this.vel.dot(_T) / s2, -1, 1));
-      const grip = (brake ? 1.5 : 3.4) * lerp(1.15, 0.85, sf);
+      const grip = (brake ? 1.5 : 3.4) * lerp(1.15, 0.85, sf) * R.grip;
       const rot = Math.min(ang, grip * dt);
       const t = ang > 1e-5 ? rot / ang : 0;
       _D.copy(this.vel).divideScalar(s2).lerp(_T, t).normalize();
       const side = Math.sin(ang);
       const loss = 0.02 * rot + side * side * (brake ? 2.4 : 1.0) * dt;
       const ns = Math.max(0, s2 * (1 - loss) - (brake ? 6.5 * dt : 0));
-      this.vel.copy(_D).multiplyScalar(Math.min(ns, MAX_SPEED * sm));
+      this.vel.copy(_D).multiplyScalar(Math.min(ns, top));
     }
     this.pos.addScaledVector(this.vel, dt);
     const gh = groundH(this.pos.x, this.pos.z);
@@ -137,7 +151,7 @@ const player = {
   },
   ollie() {
     groundInfo(this.pos.x, this.pos.z);
-    const pop = (4.4 + (this.jumpCharge / 0.6) * 3.4) * SETTINGS.jumpPower;
+    const pop = (4.4 + (this.jumpCharge / 0.6) * 3.4) * SETTINGS.jumpPower * curRide().jump;
     this.vel.addScaledVector(GI.n, pop * 0.55);
     this.vel.y += pop * 0.45;
     this.pos.y += 0.06;
@@ -169,7 +183,8 @@ const player = {
     const fx2 = this.pos.x + this.vel.x * 0.22, fz2 = this.pos.z + this.vel.z * 0.22;
     const landing = (this.pos.y + this.vel.y * 0.22 - 0.24) < groundH(fx2, fz2);
     const spinIn = this.airT > 0.16 && !landing ? -inp.x : 0;
-    if (Math.abs(spinIn) > 0.25) this.spinVel = approach(this.spinVel, Math.sign(spinIn) * SETTINGS.spinSpeed, 26 * dt);
+    const rs = curRide().spin;
+    if (Math.abs(spinIn) > 0.25) this.spinVel = approach(this.spinVel, Math.sign(spinIn) * SETTINGS.spinSpeed * rs, 26 * dt);
     else {
       const k = this.spin / Math.PI, dir = Math.sign(this.spinVel) || 1;
       let tgt = Math.round(k) * Math.PI;
@@ -180,7 +195,7 @@ const player = {
     }
     this.spin += this.spinVel * dt;
     const flipIn = this.flipArmed && this.airT > 0.12 && !landing ? -inp.y : 0;
-    if (Math.abs(flipIn) > 0.3) this.flipVel = approach(this.flipVel, Math.sign(flipIn) * SETTINGS.flipSpeed, 24 * dt);
+    if (Math.abs(flipIn) > 0.3) this.flipVel = approach(this.flipVel, Math.sign(flipIn) * SETTINGS.flipSpeed * rs, 24 * dt);
     else {
       const k = this.flip / TAU, dir = Math.sign(this.flipVel) || 1;
       let tgt = Math.round(k) * TAU;
@@ -226,7 +241,7 @@ const player = {
     Cam.shake(clamp(impact / 25, 0.02, 0.35));
   },
   checkRails() {
-    if (this.state === 'grind') return;
+    if (this.state === 'grind' || !curRide().rails) return;
     const s = this.s, k = Math.floor(s / ZONE_LEN);
     for (let kk = k - 1; kk <= k; kk++) {
       const seg = segCache.get(kk);
@@ -441,21 +456,11 @@ const player = {
     poseRig(r, P, dt);
     // blink when invulnerable
     r.root.visible = !(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 === 0);
-    // tracks
-    if (st === 'ground' && sp > 1) {
-      const dx = this.pos.x - this.trackLast.x, dz = this.pos.z - this.trackLast.z;
-      if (this.trackBreak || dx * dx + dz * dz > 0.5) {
-        const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
-        const lx = -fz, lz = fx;
-        const now = Game.time;
-        for (let i = 0; i < 2; i++) {
-          const sd = i ? 1 : -1;
-          const x = this.pos.x + lx * sd * 0.13, z = this.pos.z + lz * sd * 0.13;
-          FX.tracks[i].add(x, visualH(x, z) + featureH(x, z) + 0.025, z, lx, lz, this.trackBreak, now);
-        }
-        this.trackLast.copy(this.pos);
-        this.trackBreak = false;
-      }
-    }
+    // packed snow behind you
+    FX.tracks.setKind(rideKindOf(save.equip));
+    if (st === 'ground') {
+      FX.tracks.step(this.pos.x, this.pos.z, this.heading, sp, this.input.brake);
+      if (rideKindOf(save.equip) === 'snowmobile') FX.rooster(this.pos.x, this.drawY, this.pos.z, this.heading, sp, dt);
+    } else FX.tracks.cut();
   },
 };

@@ -173,6 +173,7 @@ const Net = {
     if (!pr) return;
     scene.remove(pr.rig.root);
     pr.rig.root.traverse((o) => { if (o.isMesh && o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose(); });
+    if (pr.tracks) pr.tracks.dispose();
     this.peers.delete(id);
     this.ends.delete(id);
     if (!quiet) {
@@ -274,6 +275,10 @@ const Net = {
         poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11]] || null, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19] }, dt);
         pr.visible = pr.state !== 'crash';
         blink = !!c[23] && Math.floor(now * 12) % 2 === 0;
+        // friends pack the snow too
+        if (!pr.tracks) pr.tracks = new SkierTracks(260);
+        pr.tracks.setKind(rideKindOf(rig.equip));
+        if (pr.state === 'ground') pr.tracks.step(pr.rx, pr.rz, yaw, c[17], c[13] > 0.5); else pr.tracks.cut();
         if (pr.state === 'ground' && c[17] > 4) {
           const sk = pr.sk || (pr.sk = { grounded: true, speed: 0, turnRate: 0, input: { brake: false }, heading: 0, pos: rig.root.position, vel: { x: 0, z: 0 } });
           sk.speed = c[17]; sk.heading = yaw; sk.input.brake = c[13] > 0.5;

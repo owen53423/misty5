@@ -39,6 +39,7 @@ const Preview = {
     if (it.type === 'outfit') eq.outfit = it.id;
     if (it.type === 'hat') { eq.hat = it.id; eq.outfit = save.equip.outfit; }
     if (it.type === 'skis') eq.skis = it.id;
+    if (it.type === 'ride') { eq.ride = it.id; eq.outfit = save.equip.outfit; eq.skis = save.equip.skis; }
     rig.root.visible = it.type !== 'skis' && it.type !== 'blaster';
     this.skiShow.visible = it.type === 'skis';
     this.blasterShow.visible = it.type === 'blaster';
@@ -62,6 +63,9 @@ const Preview = {
       rig.wave = 0;
       for (let i = 0; i < 4; i++) poseRig(rig, { idle: true, speed: 0 }, 0.5);
       if (it.type === 'hat') { this.cam.position.set(0.25, 1.62, -1.05); this.cam.lookAt(0, 1.55, 0); }
+      else if (it.type === 'ride' && it.look.kind === 'snowmobile') { this.cam.position.set(2.7, 1.9, -4.7); this.cam.lookAt(0, 0.55, -0.25); }
+      else if (it.type === 'ride' && it.look.kind === 'snowboard') { this.cam.position.set(1.5, 1.3, -4.1); this.cam.lookAt(0, 0.82, 0); }
+      else if (it.type === 'ride' && it.look.kind !== 'skis') { this.cam.position.set(1.7, 1.45, -3.6); this.cam.lookAt(0, 0.5, -0.1); }
       else { this.cam.position.set(1.2, 1.2, -3.6); this.cam.lookAt(0, 0.92, 0); }
     }
   },
@@ -397,6 +401,7 @@ const UI = {
     const S = SETTINGS;
     $('shop-earn').textContent = 'Ski far (1 per ' + S.metresPerMistMoney + ' m) · Grab Mist orbs (' + S.mistMoneyPerOrb + ' each) · Land tricks (score ÷ ' + S.trickPointsPerMistMoney + ') · Pass checkpoints (' + S.mistMoneyPerCheckpoint + ' per km) · Finish daily challenges and milestones.';
     fill('shop-vault', sh.vault, true);
+    fill('shop-rides', sh.rides, true);
     this.show('shop-vault', sh.vault.length > 0);
     this.refreshCreator();
     fill('shop-feat', sh.featured, true);

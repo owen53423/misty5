@@ -98,7 +98,7 @@ function applyMap(id) {
   setLobby(-40, -3, LOBBY_ANG);
   if (Game.state === 'lobby' || Game.state === 'loading') player.pos.copy(lobbySpot);
   world.update(0, 0); world.flush(220);
-  for (const tr of FX.tracks) tr.clear();
+  FX.tracks.clear();
   if (save.map !== m.id) { save.map = m.id; persist(); }
   return true;
 }
@@ -158,7 +158,7 @@ const Game = {
     player.state = 'idle'; player.vel.set(0, 0, 0); player.rig.root.visible = true; player.speed = 0; player.aimT = 0;
     player.pos.copy(lobbySpot);
     world.resetForRun(); world.update(0, 0); world.flush(200);
-    for (const tr of FX.tracks) tr.clear();
+    FX.tracks.clear();
     applyPreset(this.weather === 'random' ? PRESETS.bluebird : PRESETS[this.weather]);
     UI.showLobby(true);
     UI.setTab(tab || 'play');
@@ -511,7 +511,7 @@ const Game = {
     const sf = clamp((player.speed - 22) / 18, 0, 1);
     $('fx-speed').style.opacity = (sf * 0.55 + Cam.boost * 0.4).toFixed(3);
     const carve = clamp(Math.abs(player.turnRate) * player.speed / 35, 0, 1);
-    AudioSys.loops(player.speed, carve, player.grounded, player.state === 'grind');
+    AudioSys.loops(player.speed, rideKindOf(save.equip) === 'snowmobile' ? carve * 0.3 : carve, player.grounded, player.state === 'grind', rideKindOf(save.equip) === 'snowmobile' && player.state !== 'crash');
     FX.spray(player, dt);
     const tr = ITEM[save.equip.trail];
     if (tr && tr.look.kind !== 'none' && player.state !== 'crash') FX.trail(player, dt, tr.look.kind, tr.look.colors);
@@ -679,7 +679,7 @@ async function boot() {
     if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) navigator.serviceWorker.register('../sw.js').catch(() => {});
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
-    items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
+    items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,

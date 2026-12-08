@@ -21,7 +21,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | File | What's in it |
 | --- | --- |
 | `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
-| `game-items.js` | Every skin: outfits, skis, trails, hats and blasters, with their colours and rarity. Also the Vault skin, Mist Token and creator-code rewards, Battle Pass rewards, and `GUNS` (how each gun shoots) |
+| `game-items.js` | Every skin: outfits, skis, trails, hats, blasters and rides (snowmobile, sled, tube, snowboard), with their colours, rarity and optional exact `price`. Also the Vault skin, Mist Token and creator-code rewards, Battle Pass rewards, `GUNS` (how each gun shoots) and `RIDES` (how each ride handles) |
 | `src/05_maps.js` | The maps: Misty Peak, Mt. Rose and Shred Park (zone names, steepness, trees, jumps and rails, Lake Tahoe, sign names) |
 | `src/62_pass.js` | The Battle Pass tiers and what each one gives |
 | `homepage/index.html` | The website's front page |
@@ -29,6 +29,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | `src/50_player.js` | How the skier moves, jumps, grinds and does tricks |
 | `src/55_yeti.js` | The Yeti |
 | `src/57_blaster.js` | Blasters, shots, balloons, mystery box guns |
+| `src/36_rides.js` | Snowmobile, sled, tube and snowboard models and rider poses |
 | `src/58_bots.js` | The computer skiers in Battle mode |
 | `src/65_net.js` | Multiplayer parties |
 | `src/66_account.js` | Logging in to keep progress on other devices |
@@ -46,6 +47,7 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 ### Fun things to change
 
 - **Creator codes:** in `game-settings.js`, add a line inside `CREATOR_CODES` like `MYCODE: 1000,` for Mist Money, or `MYCODE: 'o_rainbow',` to give an item (use its `id` from `game-items.js`). Each player can use each code once.
+- **Rides:** add an item with `type: 'ride'`, a `look.kind` (`snowmobile`, `sled`, `tube`, `snowboard`) and your colours. `always: true` keeps it in the shop's RIDES section and `price: 40000` sets an exact price. `RIDES` in `game-items.js` sets speed, engine, steering, grip, jump and spin for each kind.
 - **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
 - **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
 - **Admins:** `ADMINS` in `game-settings.js`. Log in to the game, open the account screen, press COPY PLAYER ID and paste it between the quotes next to the username. That account gets the ★ ADMIN PANEL (Mist Money, every item, max Battle Pass, cheats) and a gold ★ name in parties. It has to be the Player ID: anyone can make an account with the same username and a different password, and they won't be admin.

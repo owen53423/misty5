@@ -270,6 +270,20 @@ function makeTextures() {
   TEX.snow.colorSpace = THREE.SRGBColorSpace;
   TEX.snowN = new THREE.CanvasTexture(cn);
   for (const t of [TEX.snow, TEX.snowN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
+  // packed snow in a ski track: fine streaks running along the track (u = across, v = along)
+  {
+    const W = 64, H = 256, tc = makeCanvas(W, H), tg = tc.getContext('2d'), ti = tg.createImageData(W, H);
+    const streak = []; for (let x = 0; x < W; x++) streak.push(0.9 + hash1(x * 13 + 7) * 0.1 - (hash1(x * 5 + 1) > 0.82 ? 0.07 : 0));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, n = hash2(x * 3 + 11, y * 7 + 5);
+      const v = Math.min(255, 255 * (streak[x] + (n - 0.5) * 0.05 + (n > 0.993 ? 0.12 : 0)));
+      ti.data[i] = v - 2; ti.data[i + 1] = v; ti.data[i + 2] = 255; ti.data[i + 3] = 255;
+    }
+    tg.putImageData(ti, 0, 0);
+    TEX.track = new THREE.CanvasTexture(tc);
+    TEX.track.colorSpace = THREE.SRGBColorSpace;
+    TEX.track.wrapS = THREE.ClampToEdgeWrapping; TEX.track.wrapT = THREE.RepeatWrapping; TEX.track.anisotropy = aniso;
+  }
   // soft cloud puff for mist wisps
   const m = makeCanvas(256, 128), mg = m.getContext('2d');
   const mn = tileNoise(128, 4, 5);
@@ -344,7 +358,16 @@ function makeMaterials() {
   MAT.ringGlow = new THREE.MeshBasicMaterial({ color: 0xffa21f, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   MAT.banner = new THREE.MeshStandardMaterial({ roughness: 0.6 });
   MAT.mist = new THREE.MeshBasicMaterial({ map: TEX.mist, transparent: true, opacity: 0.3, depthWrite: false, color: 0xffffff });
-  MAT.track = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  // packed-snow tracks: glossier than fresh snow, with optional snowmobile tread bars
+  MAT.track = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.track, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.5, metalness: 0 });
+  MAT.track.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aTread; varying float vTread;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTread = aTread;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTread;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1.0 - vTread * 0.2 * step(0.5, fract(vMapUv.y * 18.0)) * smoothstep(0.12, 0.3, vMapUv.x) * smoothstep(0.88, 0.7, vMapUv.x);');
+  };
 }
 
 // ---------------- Shared geometry ----------------

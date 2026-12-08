@@ -165,7 +165,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="wrap hero-inner">
     <span class="tag">FREE 3D SKI GAME · PLAYS IN YOUR BROWSER</span>
     <h1>OUTSKI<br><em>THE YETI.</em></h1>
-    <p>Bomb down an endless mountain, Mt. Rose above Lake Tahoe or the new Shred Park, send huge air off kickers and rails, freeze the Yeti and land the trick everyone's chasing: the <b>MISTY 5</b>. Fight your friends in Battle mode, grab mystery boxes for better guns, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
+    <p>Bomb down an endless mountain, Mt. Rose above Lake Tahoe or the new Shred Park, ride a snowboard, sled, snow tube or a snowmobile, send huge air off kickers and rails, freeze the Yeti and land the trick everyone's chasing: the <b>MISTY 5</b>. Fight your friends in Battle mode, grab mystery boxes for better guns, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
     <div class="cta">
       <a class="btn big" href="play/"><span>PLAY NOW</span></a>
       <button class="btn ghost hidden" id="install"><span>INSTALL APP</span></button>
@@ -197,6 +197,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     </div>
     <div class="sub">THE VAULT · ALWAYS IN STOCK</div>
     <div class="shop-grid" id="shop-vault"></div>
+    <div class="sub">RIDES · ALWAYS IN STOCK</div>
+    <div class="shop-grid" id="shop-rides"></div>
     <div class="sub">FEATURED</div>
     <div class="shop-feat" id="shop-feat"></div>
     <div id="winter-wrap" class="hidden"><div class="sub">WINTER MIST</div><div class="shop-grid" id="shop-winter"></div></div>
@@ -248,6 +250,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <div class="faq">
       <details><summary>Is Misty 5 free?</summary><p>Yes, completely. Mist Money is earned by playing, and there's nothing to buy with real money.</p></details>
       <details><summary>How do I play with friends?</summary><p>Press <b>PLAY WITH FRIENDS</b> in the game, make a party and send your friends the link, or tell them the 4-letter code. The party leader picks the map and mode (Battle too) and drops everyone in at once. It can take a few seconds to connect, and some school networks block it.</p></details>
+      <details><summary>What are rides?</summary><p>Swap your skis for a Snow Tube, Racing Sled, Snowboard or a Snowmobile. They're always in the Item Shop. Each one handles differently: the Snowmobile has an engine, keeps going on flat snow and tops out way faster than skis.</p></details>
       <details><summary>How does Battle mode work?</summary><p>Everyone has {{settings.battleHearts}} hearts. Your blaster aims for you: hold fire to knock other skiers out, then they come back a few seconds later. You start with a pistol, and mystery boxes give better guns with limited ammo. Battle Pass blasters start you with a burst rifle, shotgun, sniper, rapid blaster or snow cannon. Most knockouts after {{settings.battleSeconds}} seconds wins.</p></details>
       <details><summary>What's a Mist Token?</summary><p>One Mist orb in 100,000 is secretly a Mist Token: a spinning gold coin with a purple light beam. Grab it for 5,000 Mist Money and two skins you can't get any other way.</p></details>
       <details><summary>How does the Battle Pass work?</summary><p>Every run earns XP. Buy the pass for 50,000 Mist Money and every tier you reach unlocks its reward, including tiers you passed before buying. It pays back a lot of Mist Money along the way.</p></details>
@@ -279,7 +282,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   // ---------- live item shop (same rotation as the game) ----------
   var RARITY = { common: { name: 'COMMON', price: 300, order: 0 }, uncommon: { name: 'UNCOMMON', price: 600, order: 1 }, rare: { name: 'RARE', price: 1000, order: 2 }, epic: { name: 'EPIC', price: 1500, order: 3 }, legendary: { name: 'LEGENDARY', price: 2200, order: 4 }, mythic: { name: 'MISTY', price: 3000, order: 5 } };
   RARITY.ultra = { name: 'ULTRA RARE', price: 1000000, order: 6 };
-  var TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER' };
+  var TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER', ride: 'RIDE' };
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function dayIndex(d) { d = d || new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
   function shopFor(ITEMS, day) {
@@ -300,13 +303,15 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     daily.sort(function (a, b) { return RARITY[b.rarity].order - RARITY[a.rarity].order; });
     var winter = [];
     if (isDec) { var hol = pool.filter(function (i) { return i.holiday && featured.indexOf(i) < 0; }); while (winter.length < 4 && hol.length) winter.push(pick(hol)); }
-    return { featured: featured, daily: daily, winter: winter, vault: ITEMS.filter(function (i) { return i.always; }) };
+    return { featured: featured, daily: daily, winter: winter,
+      vault: ITEMS.filter(function (i) { return i.always && i.type !== 'ride'; }),
+      rides: ITEMS.filter(function (i) { return i.always && i.type === 'ride'; }).sort(function (a, b) { return a.price - b.price; }) };
   }
   function card(it) {
     var c = document.createElement('a'); c.className = 'card r-' + it.rarity; c.href = 'play/';
     c.innerHTML = '<div class="bg"></div><img alt="" decoding="async"><div class="info"><div class="nm"></div><div class="tp"></div><div class="pr"><i class="mm"></i><span></span></div></div>';
     var im = c.querySelector('img');
-    im.onerror = function () { var ic = document.createElement('div'); ic.className = 'noimg'; ic.textContent = { outfit: '\u{1F9E5}', skis: '\u{1F3BF}', trail: '\u2728', hat: '\u{1F3A9}', blaster: '\u{1F4A5}' }[it.type] || '\u2B50'; im.replaceWith(ic); };
+    im.onerror = function () { var ic = document.createElement('div'); ic.className = 'noimg'; ic.textContent = { outfit: '\u{1F9E5}', skis: '\u{1F3BF}', trail: '\u2728', hat: '\u{1F3A9}', blaster: '\u{1F4A5}', ride: '\u{1F6F7}' }[it.type] || '\u2B50'; im.replaceWith(ic); };
     im.src = 'items/' + it.id + '.webp';
     c.querySelector('img').alt = it.name;
     c.querySelector('.nm').textContent = it.name;
@@ -320,7 +325,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     if (!ITEMS) return;
     shopDay = dayIndex();
     var sh = shopFor(ITEMS, shopDay);
-    fill('shop-vault', sh.vault); fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
+    fill('shop-vault', sh.vault); fill('shop-rides', sh.rides); fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
     document.getElementById('winter-wrap').classList.toggle('hidden', !sh.winter.length);
   }
   function tick() {
