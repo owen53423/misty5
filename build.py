@@ -197,6 +197,35 @@ def setting_text(m):
 apk_path = os.path.join('static', 'download', 'Misty5.apk')
 apk_size = f'{max(1, round(os.path.getsize(apk_path) / 1024))} KB' if os.path.exists(apk_path) else ''
 home = home.replace('{{apkSize}}', apk_size)
+# iPhone: a small settings profile that puts the Misty 5 icon on the Home Screen
+# (it opens the game full screen). Needs the website address, so local builds skip it.
+ios_clip = ''
+if SITE_URL:
+    import plistlib
+    import uuid
+    u = urlparse(SITE_URL)
+    ident = re.sub(r'[^A-Za-z0-9.-]', '', '.'.join(reversed(u.hostname.split('.'))) + ('.' + u.path.strip('/').replace('/', '.') if u.path.strip('/') else ''))
+    with open(os.path.join('static', 'icons', 'apple-touch-icon.png'), 'rb') as f:
+        clip_icon = f.read()
+    profile = {
+        'PayloadType': 'Configuration', 'PayloadVersion': 1, 'PayloadIdentifier': ident,
+        'PayloadUUID': str(uuid.uuid5(uuid.NAMESPACE_URL, SITE_URL + '#profile')).upper(),
+        'PayloadDisplayName': 'Misty 5', 'PayloadOrganization': 'Misty 5', 'PayloadRemovalDisallowed': False,
+        'PayloadDescription': 'Adds the Misty 5 icon to your Home Screen. Tap it to play Misty 5 full screen. '
+                              'Remove it any time in Settings > General > VPN & Device Management.',
+        'PayloadContent': [{
+            'PayloadType': 'com.apple.webClip.managed', 'PayloadVersion': 1, 'PayloadIdentifier': ident + '.webclip',
+            'PayloadUUID': str(uuid.uuid5(uuid.NAMESPACE_URL, SITE_URL + '#webclip')).upper(),
+            'PayloadDisplayName': 'Misty 5', 'PayloadDescription': 'The Misty 5 Home Screen icon',
+            'Label': 'Misty 5', 'URL': SITE_URL + 'play/', 'Icon': clip_icon,
+            'IsRemovable': True, 'FullScreen': True, 'Precomposed': True,
+        }],
+    }
+    os.makedirs(f'{OUT}/download', exist_ok=True)
+    with open(f'{OUT}/download/Misty5.mobileconfig', 'wb') as f:
+        plistlib.dump(profile, f, fmt=plistlib.FMT_XML)
+    ios_clip = 'download/Misty5.mobileconfig'
+home = home.replace('{{iosClip}}', ios_clip)
 # {{settings.x}} = a setting, {{settings.x.0}} = the first number in a list setting
 home = re.sub(r'\{\{settings\.(\w+)(?:\.(\d+))?\}\}', setting_text, home)
 home = home.replace('{{itemCount}}', str(len(DATA['items'])))

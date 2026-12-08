@@ -115,6 +115,7 @@ h2{font:400 clamp(44px,6vw,68px)/1 var(--head);letter-spacing:2px;transform:skew
 .app-card .btn{font-size:28px;padding:10px 26px 7px}
 .app-card.mine{border-color:var(--yellow);box-shadow:0 0 0 2px var(--yellow) inset}
 .app-file{font:800 12px var(--body);letter-spacing:1px;color:var(--muted, #9fb0d8)}
+#ios-dl,#ios-share{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .app-steps{margin:0 0 0 20px;font:800 15px/1.6 var(--body);color:#d5e0fb}
 .app-steps li{padding-left:4px;margin-bottom:6px}
 .ios-share{width:20px;height:20px;vertical-align:-4px;color:#7fb6ff}
@@ -240,12 +241,24 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         <p id="install-tip">Open this page in <b>Chrome</b> or <b>Edge</b> and press <b>INSTALL APP</b>, or the install icon at the right end of the address bar.</p>
       </div>
       <div class="panel app-card" id="app-ios"><h3>IPHONE · IPAD</h3>
+        <div id="ios-dl">
+          <a class="btn" id="ios-btn" href="{{iosClip}}" data-href="{{iosClip}}"><span>DOWNLOAD FOR IPHONE</span></a>
+          <ol class="app-steps">
+            <li>Open this page in <b>Safari</b>, tap <b>DOWNLOAD FOR IPHONE</b>, then <b>Allow</b>.</li>
+            <li>Open <b>Settings</b>, tap <b>Profile Downloaded</b> near the top, then <b>Install</b>.</li>
+            <li>The <b>Misty 5</b> icon is on your Home Screen. Tap it to play full screen.</li>
+          </ol>
+          <p class="app-small">Your iPhone will call it "Not Verified". That just means it isn't signed with a paid security certificate. All it does is add the Misty 5 icon, and you can remove it any time in Settings › General › VPN &amp; Device Management.</p>
+          <p class="app-small"><b>No download:</b> tap Share, then Add to Home Screen. Either way, log in to bring your Mist Money with you.</p>
+        </div>
+        <div id="ios-share">
         <ol class="app-steps">
           <li>Open this page in <b>Safari</b>.</li>
           <li>Tap <b>Share</b> <svg class="ios-share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6v10h12V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> at the bottom of the screen (top on iPad).</li>
           <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
         </ol>
-        <p class="app-small">iPhones only install apps from the App Store, so Misty 5 goes on your Home Screen instead: its own icon, full screen, just like an app. Log in to bring your Mist Money with you.</p>
+        <p class="app-small">iPhones only install real apps from the App Store, so Misty 5 lives on your Home Screen instead: its own icon, full screen, just like an app. Log in to bring your Mist Money with you.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -391,6 +404,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   var installEvt = null, btn = document.getElementById('install');
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; btn.classList.remove('hidden'); document.getElementById('install-tip').textContent = 'Press INSTALL APP and Misty 5 gets its own icon, like any other app.'; });
   btn.addEventListener('click', function () { if (!installEvt) return; installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; btn.classList.add('hidden'); }); });
+  // iPhone: the Home Screen profile if this build made one, otherwise the Share steps
+  var clip = document.getElementById('ios-btn');
+  document.getElementById(clip.getAttribute('data-href') ? 'ios-share' : 'ios-dl').classList.add('hidden');
   var apk = document.getElementById('apk-btn');
   if (!apk.getAttribute('data-size')) { apk.classList.add('hidden'); document.getElementById('apk-file').textContent = 'The Android app is on its way. Check back soon!'; }
   // put the card for this device first

@@ -294,7 +294,7 @@ const UI = {
       let seen = '';
       try { seen = localStorage.getItem('misty5_ios_tip') || ''; } catch (e) { /* ignore */ }
       if (!seen && save.stats.runs > 0) {
-        setTimeout(() => this.toast('PLAY IT LIKE AN APP', 'Tap Share, then Add to Home Screen: Misty 5 gets its own icon and opens full screen'), 2500);
+        setTimeout(() => this.toast('PLAY IT LIKE AN APP', 'Settings › Put Misty 5 on your Home Screen, or tap Share › Add to Home Screen'), 2500);
         try { localStorage.setItem('misty5_ios_tip', '1'); } catch (e) { /* ignore */ }
       }
     }
