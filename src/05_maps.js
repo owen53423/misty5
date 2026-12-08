@@ -64,6 +64,29 @@ const MAPS = {
     archSmall: 'SHRED PARK', archNames: null,
     backdrop: [{ seed: 31, base: 260, amp: 560 }, { seed: 37, base: 400, amp: 740 }],
   },
+  // RACE mode only: a snowmobile race track. Every lap is the same 1800 m of track,
+  // with ? item boxes, boost pads and one big jump (laps: raceLaps in game-settings.js).
+  race: {
+    id: 'race', name: 'FROSTY RACEWAY', sub: 'Snowmobile race track',
+    raceOnly: true,            // not in the map list: RACE mode picks it
+    seed: 777,
+    lap: 1800,                 // metres in one lap (keep it a multiple of 600)
+    zoneNames: { race: ['THE STRAIGHT', 'BIG AIR BEND', 'BOOST ALLEY'] },
+    seq0: ['race'],
+    zonePool: ['race'],
+    allowRepeat: true,
+    curve: [60, 30, 10],       // how much the track winds (the bends repeat every lap)
+    grade: 0.07,               // almost flat: the engines do the work
+    chuteGrade: 0,
+    runW: [30, 5],             // track half-width in metres, and how much it changes
+    wallW: 0.45,               // banked walls on both sides, closer than on the mountains
+    trees: { race: 0, sides: 1.2, edge: 0 },
+    rocks: 0,
+    lake: null,
+    start: ['FROSTY RACEWAY', 'START'],
+    archSmall: 'FROSTY RACEWAY', archNames: null,
+    backdrop: [{ seed: 41, base: 240, amp: 540 }, { seed: 47, base: 380, amp: 700 }],
+  },
 };
 let MAP = MAPS.misty;
 function zoneName(type, k) {

@@ -6,7 +6,7 @@
 const Admin = {
   speed: false, moon: false, inf: false, gun: '',
   on() { return Account.isAdmin(); },
-  cheats() { return this.on() && !(Net.inParty() && Game.mode === 'battle'); },
+  cheats() { return this.on() && !(Net.inParty() && (Game.mode === 'battle' || Game.mode === 'race')); },
   speedMul() { return this.speed && this.cheats() ? 1.6 : 1; },
   gravMul() { return this.moon && this.cheats() ? 0.4 : 1; },
   infAmmo() { return this.inf && this.cheats(); },

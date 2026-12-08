@@ -44,6 +44,13 @@ const SETTINGS = {
   mistMoneyPerElim: 50,         // Mist Money for each skier you knock out
   battleWinBonus: 500,          // extra Mist Money for finishing with the most knockouts
 
+  // ---- Race mode (snowmobile races on Frosty Raceway) ----
+  raceLaps: 3,                  // laps in every race
+  raceBots: 7,                  // computer racers when you race on your own
+  raceRewards: [1000, 750, 600, 450, 350, 250, 150, 100],   // Mist Money for 1st, 2nd, 3rd... in a bot race
+  onlineRaceMinPlayers: 4,      // real players a party needs to start an online race
+  onlineRaceReward: 5000,       // Mist Money for every online race against real players
+
   // ---- Mist Token ----
   mistTokenChance: 100000,      // 1 in this many Mist orbs is secretly a Mist Token
   mistTokenReward: 5000,        // Mist Money for finding one (you also get 2 exclusive skins)

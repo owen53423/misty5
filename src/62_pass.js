@@ -23,7 +23,7 @@ const PassSys = {
   tier() { return Math.min(PASS.tiers.length, Math.floor(this.data().xp / this.perTier())); },
   // XP from one run: distance, tricks, orbs, balloons, the Yeti, Misty 5s, Mist Tokens
   runXp(r) {
-    return Math.round(r.dist + r.score / 20 + r.orbs * 3 + (r.balloons || 0) * 10 + (r.stuns || 0) * 60 + (r.elims || 0) * 150 + (r.boxes || 0) * 20 + r.misty5 * 500 + (r.tokens || 0) * 5000 + r.checkpoints * 100);
+    return Math.round((r.raceXp ? r.dist * 0.25 : r.dist) + r.score / 20 + r.orbs * 3 + (r.balloons || 0) * 10 + (r.stuns || 0) * 60 + (r.elims || 0) * 150 + (r.boxes || 0) * 20 + r.misty5 * 500 + (r.tokens || 0) * 5000 + r.checkpoints * 100 + (r.raceXp || 0));
   },
   // add XP; returns what happened so the results screen can show it
   addXp(xp, challengesDone) {

@@ -11,20 +11,25 @@ const ZONE_INFO = {
   forest: { name: 'PINE FOREST',   color: '#4ade80' },
   moguls: { name: 'MOGUL ALLEY',   color: '#f472b6' },
   canyon: { name: 'MISTY CANYON',  color: '#c4b5fd' },
+  race:   { name: 'RACEWAY',       color: '#fb923c' },
 };
 const zoneCache = new Map();
+let zoneTop = -1;   // highest zone worked out so far
 function zoneTypeOf(k) {
-  if (k < 0) return 'powder';
+  if (!(k >= 0 && k < 1e7)) return 'powder';
   if (k < MAP.seq0.length) return MAP.seq0[k];
   const v = zoneCache.get(k);
   if (v) return v;
-  const opts = MAP.zonePool;
-  const prev = zoneTypeOf(k - 1);
-  let t = opts[Math.floor(hash1(k * 7919 + MAP.seed) * opts.length)];
-  if (t === prev && !MAP.allowRepeat) t = opts[Math.floor(hash1(k * 104729 + 31) * opts.length)];
-  if (t === prev && !MAP.allowRepeat) t = prev === 'park' ? 'powder' : 'park';
-  zoneCache.set(k, t);
-  return t;
+  // work out every zone up to k in order (each one depends on the one before)
+  const opts = MAP.zonePool, n0 = MAP.seq0.length;
+  for (let j = Math.max(n0, zoneTop + 1); j <= k; j++) {
+    const prev = j - 1 < n0 ? MAP.seq0[j - 1] || 'powder' : zoneCache.get(j - 1);
+    let t = opts[Math.floor(hash1(j * 7919 + MAP.seed) * opts.length)];
+    if (t === prev && !MAP.allowRepeat) t = opts[Math.floor(hash1(j * 104729 + 31) * opts.length)];
+    if (t === prev && !MAP.allowRepeat) t = prev === 'park' ? 'powder' : 'park';
+    zoneCache.set(j, t); zoneTop = j;
+  }
+  return zoneCache.get(k);
 }
 function zoneAmount(type, s) {
   const k = Math.floor(s / ZONE_LEN), u = s - k * ZONE_LEN;
@@ -39,15 +44,28 @@ function zoneAmount(type, s) {
   return w;
 }
 
-// Trail centre line, its slope and half-width
-function cx(s) { const c = MAP.curve; return c[0] * Math.sin(s / 950) + c[1] * Math.sin(s / 380 + 1.7) + c[2] * Math.sin(s / 170 + 0.4); }
-function cxd(s) { const c = MAP.curve; return (c[0] / 950) * Math.cos(s / 950) + (c[1] / 380) * Math.cos(s / 380 + 1.7) + (c[2] / 170) * Math.cos(s / 170 + 0.4); }
-function runHW(s) { return (118 + 38 * noise2(s / 520, 3.3)) * (1 - 0.58 * zoneAmount('canyon', s)); }
+// Trail centre line, its slope and half-width.
+// Race tracks (MAP.lap) use waves that fit a lap exactly, so every lap has the same bends.
+function cx(s) {
+  const c = MAP.curve;
+  if (MAP.lap) { const w = TAU / MAP.lap; return c[0] * Math.sin(w * s) + c[1] * Math.sin(3 * w * s + 1.7) + c[2] * Math.sin(7 * w * s + 0.4); }
+  return c[0] * Math.sin(s / 950) + c[1] * Math.sin(s / 380 + 1.7) + c[2] * Math.sin(s / 170 + 0.4);
+}
+function cxd(s) {
+  const c = MAP.curve;
+  if (MAP.lap) { const w = TAU / MAP.lap; return w * (c[0] * Math.cos(w * s) + 3 * c[1] * Math.cos(3 * w * s + 1.7) + 7 * c[2] * Math.cos(7 * w * s + 0.4)); }
+  return (c[0] / 950) * Math.cos(s / 950) + (c[1] / 380) * Math.cos(s / 380 + 1.7) + (c[2] / 170) * Math.cos(s / 170 + 0.4);
+}
+const RUN_W = [118, 38];
+function runHW(s) { const W = MAP.runW || RUN_W; return (W[0] + W[1] * noise2(s / 520, 3.3)) * (1 - 0.58 * zoneAmount('canyon', s)); }
+// laps on a race track: which lap a distance is in (1 = first) and where in the lap it is
+function lapLen() { return MAP.lap || 0; }
+function lapSegs() { return MAP.lap ? Math.max(1, Math.round(MAP.lap / ZONE_LEN)) : 0; }
 // Extra drop inside steep canyon zones (The Chutes on Mt. Rose): steepness ramps in and out over 60 m
 const CHUTE_FULL = 540;  // integral of the steepness profile across one zone
 const chuteBaseCache = new Map();
 function chuteBase(k) {
-  if (k <= 0) return 0;
+  if (!(k > 0 && k < 1e7)) return 0;
   let v = chuteBaseCache.get(k);
   if (v === undefined) { v = chuteBase(k - 1) + (zoneTypeOf(k - 1) === 'canyon' ? CHUTE_FULL : 0); chuteBaseCache.set(k, v); }
   return v;
@@ -59,11 +77,14 @@ function chuteDrop(s) {
   if (zoneTypeOf(k) === 'canyon') part = u < 60 ? 0.5 * u * u / 60 : u <= 540 ? 30 + (u - 60) : CHUTE_FULL - 0.5 * (600 - u) * (600 - u) / 60;
   return MAP.chuteGrade * (chuteBase(k) + part);
 }
-function rawBaseH(s) { return -(MAP.grade * s + 30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7)) - chuteDrop(s); }
+function rawBaseH(s) {
+  if (MAP.lap) { const w = TAU / MAP.lap; return -(MAP.grade * s + 9 * Math.sin(3 * w * s) + 5 * Math.sin(8 * w * s + 2.1) + 1.5 * Math.sin(19 * w * s + 0.7)); }
+  return -(MAP.grade * s + 30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7)) - chuteDrop(s);
+}
 let BASE_TOP = 0;
 // call after changing MAP: clears everything cached from the old mountain
 function terrainMapChanged() {
-  zoneCache.clear();
+  zoneCache.clear(); zoneTop = -1;
   chuteBaseCache.clear();
   BASE_TOP = rawBaseH(-12);
 }
@@ -73,7 +94,7 @@ function baseH(s) {
   const plateau = BASE_TOP + 0.04 * (-12 - s) + (s < -150 ? 0.45 * (-150 - s) * smoothstep(-150, -260, s) : 0);
   return lerp(rawBaseH(s), plateau, smoothstep(-12, -30, s));
 }
-function wallW(s, side) { return (150 + 50 * noise2(s / 330, side * 3.1 + 11)) * (1 - zoneAmount('canyon', s) * 0.45); }
+function wallW(s, side) { return (150 + 50 * noise2(s / 330, side * 3.1 + 11)) * (1 - zoneAmount('canyon', s) * 0.45) * (MAP.wallW || 1); }
 function trailDir(s) {
   const d = cxd(s), len = Math.sqrt(1 + d * d);
   return { fx: d / len, fz: -1 / len, lx: 1 / len, lz: d / len };
@@ -83,13 +104,13 @@ function terrainH(x, z) {
   const s = -z;
   const c = cx(s), dx = x - c, adx = dx < 0 ? -dx : dx;
   const canyon = zoneAmount('canyon', s);
-  const w = (118 + 38 * noise2(s / 520, 3.3)) * (1 - 0.58 * canyon);
+  const RW = MAP.runW || RUN_W, w = (RW[0] + RW[1] * noise2(s / 520, 3.3)) * (1 - 0.58 * canyon);
   let h = baseH(s);
   const r = adx / w;
   h += r < 1 ? 7 * r * r : 7 + 14 * (r - 1);
   const side = dx < 0 ? -1 : 1;
   const wH = (58 + 48 * (0.5 + 0.5 * noise2(s / 420, side * 7.7))) * (1 + canyon * 0.7);
-  const wW = (150 + 50 * noise2(s / 330, side * 3.1 + 11)) * (1 - canyon * 0.45);
+  const wW = (150 + 50 * noise2(s / 330, side * 3.1 + 11)) * (1 - canyon * 0.45) * (MAP.wallW || 1);
   h += wH * smoothstep(w, w + wW, adx);
   if (adx > w + wW * 0.5) {
     const f = smoothstep(w + wW * 0.5, w + wW + 520, adx);
@@ -239,18 +260,33 @@ function makeRail(seg, s, off, type, len) {
 function genSeg(k) {
   const s0 = k * ZONE_LEN, s1 = s0 + ZONE_LEN;
   const type = zoneTypeOf(k);
-  const rng = mulberry32(k * 9973 + MAP.seed * 131 + 7);
+  // race tracks: every lap gets the same random numbers, so every lap looks the same
+  const nL = lapSegs(), lk = nL && k >= 0 ? k % nL : k;
+  const rng = mulberry32(lk * 9973 + MAP.seed * 131 + 7);
   const R = (a, b) => a + (b - a) * rng();
-  const seg = { k, type, s0, s1, kickers: [], rails: [], rings: [], orbs: [], arches: [], excl: [],
+  const seg = { k, lk, type, s0, s1, kickers: [], rails: [], rings: [], orbs: [], arches: [], excl: [], pads: [],
     trees: null, treeN: 0, rocks: null, rockN: 0, cols: [], colBins: null };
-  for (let km = Math.max(1, Math.ceil(s0 / 1000)); km * 1000 < s1; km++) {
-    const s = km * 1000;
-    seg.arches.push({ s, km, x: cx(s), z: -s });
-    addExcl(seg, s - 12, s + 12, 0, 26);
+  if (nL) {
+    // lap arches: LAP 2, FINAL LAP, FINISH
+    const laps = Math.max(1, SETTINGS.raceLaps | 0);
+    for (let n = 1; n <= laps; n++) {
+      const s = n * MAP.lap;
+      if (s < s0 || s >= s1) continue;
+      seg.arches.push({ s, km: n, x: cx(s), z: -s, label: n === laps ? 'FINISH' : n === laps - 1 ? 'FINAL LAP' : 'LAP ' + (n + 1), finish: n === laps });
+    }
+    if (k >= 0 && lk === 0) addExcl(seg, s0 - 40, s0 + 60, 0, 48);
+    if (k >= 0 && lk === nL - 1) addExcl(seg, s1 - 40, s1 + 40, 0, 48);
+  } else {
+    for (let km = Math.max(1, Math.ceil(s0 / 1000)); km * 1000 < s1; km++) {
+      const s = km * 1000;
+      seg.arches.push({ s, km, x: cx(s), z: -s });
+      addExcl(seg, s - 12, s + 12, 0, 26);
+    }
   }
   if (k === 0 || k === -1) addExcl(seg, -90, 70, 0, 48);
   if (k >= 0) {
-    if (type === 'park') genPark(seg, R, rng);
+    if (type === 'race') genRace(seg, R, rng);
+    else if (type === 'park') genPark(seg, R, rng);
     else if (type === 'powder') genPowder(seg, R, rng);
     else if (type === 'forest') genForest(seg, R, rng);
     else if (type === 'moguls') genMoguls(seg, R, rng);
@@ -259,9 +295,65 @@ function genSeg(k) {
   genTrees(seg, rng);
   genRocks(seg, R, rng);
   buildColBins(seg);
-  genBalloons(seg);
-  genBoxes(seg);
+  if (nL) { seg.balloons = []; if (!seg.boxes) seg.boxes = []; }
+  else { genBalloons(seg); genBoxes(seg); }
   return seg;
+}
+// ---------------- Race track (MAP.lap) ----------------
+// One layout per part of the lap: [boost pads (metres into the zone, across: -1 left .. 1 right)], item box row, big jump
+const RACE_LAYOUT = [
+  { pads: [[150, -0.35], [430, 0.4]], boxes: 290 },
+  { pads: [[110, 0.3]], boxes: 210, jump: 390 },
+  { pads: [[90, -0.3], [250, 0.35], [470, -0.15]], boxes: 360 },
+];
+function genRace(seg, R, rng) {
+  const L = RACE_LAYOUT[seg.lk % RACE_LAYOUT.length];
+  seg.boxes = [];
+  for (const [u, a] of L.pads) {
+    const s = seg.s0 + u + R(-15, 15), w = runHW(s), off = clamp(a + R(-0.1, 0.1), -0.7, 0.7) * w;
+    addPad(seg, s, off);
+  }
+  // a row of ? boxes right across the track
+  if (L.boxes) {
+    const s = seg.s0 + L.boxes, w = runHW(s), t = trailDir(s), n = 7;
+    for (let i = 0; i < n; i++) {
+      const off = (i / (n - 1) * 2 - 1) * w * 0.66;
+      const x = cx(s) + t.lx * off, z = -s + t.lz * off;
+      seg.boxes.push({ x, y: terrainH(x, z) + 1.35, z, s: -z, off, taken: false, ch: null, i: -1, back: 0 });
+    }
+    addExcl(seg, s - 8, s + 8, 0, w);
+  }
+  // one big jump each lap, with a boost ring at the top
+  if (L.jump) {
+    const s = seg.s0 + L.jump;
+    const kick = makeKicker(s, R(-4, 4), 11, 1.5, 15, 'kicker');
+    seg.kickers.push(kick);
+    addExcl(seg, s - 20, s + 140, kick.off, 12);
+    const arc = jumpArc(kick, 46);
+    let apex = null;
+    for (const p of arc) if (!apex || p.agl > apex.agl) apex = p;
+    if (apex && apex.agl > 2.5 && -apex.z < seg.s1) addRing(seg, apex.x, apex.y, apex.z, kick.dx, kick.dz, 4.2);
+  }
+}
+// boost pad: drive over it for a burst of speed
+function addPad(seg, s, off) {
+  const t = trailDir(s);
+  seg.pads.push({ s, off, x: cx(s) + t.lx * off, z: -s + t.lz * off, fx: t.fx, fz: t.fz, lx: t.lx, lz: t.lz, hw: 3.2, hl: 4.5 });
+  addExcl(seg, s - 6, s + 6, off, 5);
+}
+// is (x, z) on a boost pad? (checks this zone and the one before)
+function padAt(x, z) {
+  const s = -z, k = Math.floor(s / ZONE_LEN);
+  for (let kk = k - 1; kk <= k; kk++) {
+    const seg = segCache.get(kk);
+    if (!seg || !seg.pads.length) continue;
+    for (const p of seg.pads) {
+      if (Math.abs(p.s - s) > 7) continue;
+      const dx = x - p.x, dz = z - p.z;
+      if (Math.abs(dx * p.fx + dz * p.fz) < p.hl && Math.abs(dx * p.lx + dz * p.lz) < p.hw) return p;
+    }
+  }
+  return null;
 }
 // Balloon targets for blasters (own random stream so the rest of the mountain doesn't change)
 const BALLOON_COLS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#facc15'];
@@ -427,7 +519,7 @@ function genTrees(seg, rng) {
       let d;
       const sideMul = MAP.trees.sides;
       if (inRun) d = seg.k === 0 ? 0 : runTreeDensity(seg.type, c + oo, ss) * (MAP.trees[seg.type] ?? 1) * rampAt(ss, 'trees') + (rampAt(ss, 'treeAdd') - 1);
-      else if (ado < w * 1.12) d = 0.34 * dens * sideMul;
+      else if (ado < w * 1.12) d = 0.34 * dens * sideMul * (MAP.trees.edge ?? 1);
       else if (ado < wallEnd) d = (0.5 + 0.28 * noise2((c + oo) / 70, ss / 70)) * dens * sideMul;
       else d = clamp(0.5 * (1 - (ado - wallEnd) / 170), 0, 0.5) * dens * sideMul;
       if (r1 >= d) continue;
@@ -450,7 +542,7 @@ function rampAt(s, key) {
 function genRocks(seg, R, rng) {
   const arr = [], cols = seg.cols;
   if (seg.k >= 0) {
-    const n = seg.k === 0 ? 0 : Math.round({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] * MAP.rocks * rampAt(seg.s0 + ZONE_LEN / 2, 'rocks'));
+    const n = seg.k === 0 ? 0 : Math.round(({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] || 0) * MAP.rocks * rampAt(seg.s0 + ZONE_LEN / 2, 'rocks'));
     for (let i = 0; i < n; i++) {
       const s = R(seg.s0 + 20, seg.s1 - 20), w = runHW(s), off = R(-0.88, 0.88) * w;
       if (isExcluded(seg, s, off)) continue;

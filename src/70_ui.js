@@ -63,7 +63,7 @@ const Preview = {
       rig.wave = 0;
       for (let i = 0; i < 4; i++) poseRig(rig, { idle: true, speed: 0 }, 0.5);
       if (it.type === 'hat') { this.cam.position.set(0.25, 1.62, -1.05); this.cam.lookAt(0, 1.55, 0); }
-      else if (it.type === 'ride' && it.look.kind === 'snowmobile') { this.cam.position.set(2.7, 1.9, -4.7); this.cam.lookAt(0, 0.55, -0.25); }
+      else if (it.type === 'ride' && it.look.kind === 'snowmobile') { this.cam.position.set(3.5, 2.3, -5.9); this.cam.lookAt(0, 0.5, 0.05); }
       else if (it.type === 'ride' && it.look.kind === 'snowboard') { this.cam.position.set(1.5, 1.3, -4.1); this.cam.lookAt(0, 0.82, 0); }
       else if (it.type === 'ride' && it.look.kind !== 'skis') { this.cam.position.set(1.7, 1.45, -3.6); this.cam.lookAt(0, 0.5, -0.1); }
       else { this.cam.position.set(1.2, 1.2, -3.6); this.cam.lookAt(0, 0.92, 0); }
@@ -153,8 +153,11 @@ const UI = {
       AudioSys.init(); AudioSys.play('click');
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the mode'); return; }
       document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x === b));
-      Game.mode = b.dataset.mode; this.refreshRecords(); Net.sendLobby();
+      Game.setMode(b.dataset.mode); this.refreshRecords(); this.refreshMaps(); this.refreshParty(); Net.sendLobby();
+      if (Game.mode === 'race') this.toast('RACE', Net.inParty() ? 'Online race: everyone in the party races. You need ' + SETTINGS.onlineRaceMinPlayers + ' players, and each race pays ' + fmt(SETTINGS.onlineRaceReward) + ' Mist Money!' : 'You on a snowmobile against ' + SETTINGS.raceBots + ' computer racers. ' + SETTINGS.raceLaps + ' laps!');
     }));
+    $('mode-race-sub').textContent = 'Snowmobile race, ' + SETTINGS.raceLaps + ' laps vs ' + SETTINGS.raceBots + ' bots. In a party of ' + SETTINGS.onlineRaceMinPlayers + '+ it\'s an online race that pays ' + fmt(SETTINGS.onlineRaceReward) + ' Mist Money!';
+    $('race-map-sub').textContent = SETTINGS.raceLaps + ' LAPS · ? BOXES · BOOST PADS · BIG AIR';
     document.querySelectorAll('#weather .chip').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the conditions'); return; }
@@ -166,6 +169,7 @@ const UI = {
     document.querySelectorAll('#maps .chip').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the map'); return; }
+      if (Game.mode === 'race') return;
       if (applyMap(b.dataset.map)) { this.toast(MAP.name, MAP.sub + (MAP.ramp ? ', up to ' + SETTINGS.dangerBonusMax + 'x Mist Money' : '')); Net.sendLobby(); }
       this.refreshMaps();
     }));
@@ -329,12 +333,17 @@ const UI = {
     this.refreshParty();
     $('play-hint').textContent = isTouch ? 'TAP TO DROP IN' : 'PRESS ENTER TO DROP IN';
   },
-  refreshMaps() { document.querySelectorAll('#maps .chip').forEach((x) => x.classList.toggle('active', x.dataset.map === MAP.id)); },
+  refreshMaps() {
+    const race = Game.mode === 'race';
+    this.show('maps', !race); this.show('race-map', race);
+    document.querySelectorAll('#maps .chip').forEach((x) => x.classList.toggle('active', x.dataset.map === MAP.id));
+  },
   refreshRecords() {
-    const battle = Game.mode === 'battle';
-    $('rec-dist').previousElementSibling.textContent = battle ? 'MOST KOs' : 'BEST RUN';
-    $('rec-dist').textContent = battle ? fmt(save.best.battle) : fmt(Game.mode === 'free' ? save.best.free : save.best.yeti) + ' M';
-    $('rec-score').textContent = fmt(save.best.score);
+    const battle = Game.mode === 'battle', race = Game.mode === 'race';
+    $('rec-dist').previousElementSibling.textContent = race ? 'BEST LAP' : battle ? 'MOST KOs' : 'BEST RUN';
+    $('rec-dist').textContent = race ? (save.best.lap ? clockMs(save.best.lap) : '-') : battle ? fmt(save.best.battle) : fmt(Game.mode === 'free' ? save.best.free : save.best.yeti) + ' M';
+    $('rec-score').previousElementSibling.textContent = race ? 'RACE WINS' : 'BEST SCORE';
+    $('rec-score').textContent = fmt(race ? save.stats.raceWins : save.best.score);
     $('rec-m5').textContent = fmt(save.stats.misty5);
     $('rec-tok').textContent = fmt(save.tokens || 0);
   },
@@ -526,9 +535,53 @@ const UI = {
     this.show('hud', on);
     this.show('touch', on && isTouch);
     if (on) {
+      const race = Game.mode === 'race';
       $('h-popups').innerHTML = ''; $('h-center').textContent = ''; $('h-hint').style.opacity = isTouch ? 0 : 1; this.show('h-yeti', false); $('h-combo').textContent = '';
       $('h-feed').innerHTML = ''; this.show('h-battle', Game.mode === 'battle'); this.hearts = -1;
       $('hud').classList.toggle('battle', Game.mode === 'battle');
+      $('hud').classList.toggle('race', race);
+      this.show('h-race', race); this.show('h-item', race); this.show('h-rlist', race); if (race) $('h-party').classList.add('hidden');
+      $('touch').classList.toggle('race', race); this.show('t-race', race);
+      for (const id of ['t-left', 't-right', 't-gas', 't-brake', 't-item', 't-hop']) $(id).classList.remove('on');
+      $('h-hint').innerHTML = race ? '↑ GAS &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; ← → STEER &nbsp;·&nbsp; E USE ITEM &nbsp;·&nbsp; SPACE HOP (high in the air = trick + turbo) &nbsp;·&nbsp; ESC PAUSE'
+        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; IN AIR: ← → SPIN, ↑ ↓ FLIP, SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
+      this.itemShown = '';
+    }
+  },
+  // race HUD: place, lap, time, your item and the standings
+  raceHud() {
+    const R = Race, pl = R.done ? R.place : R.board.findIndex((o) => o.kind === 'me') + 1 || 1;
+    const suf = ordinal(pl).replace(/^\d+/, '');
+    $('h-place').textContent = pl; $('h-placesuf').textContent = suf; $('h-placeof').textContent = '/' + R.board.length;
+    $('h-lap').textContent = Math.min(R.lap, R.laps); $('h-laps').textContent = '/' + R.laps;
+    $('h-rtime').textContent = R.hurry >= 0 && !R.done ? 'HURRY! ' + Math.ceil(R.hurry) : clockMs(R.done && R.myFin ? R.myFin : R.t);
+    const box = $('h-itembox');
+    let key = R.rollT > 0 ? 'roll' : R.item ? R.item + R.uses : '';
+    if (R.rollT > 0) {
+      const ks = Object.keys(RACE_ITEMS), k = ks[Math.floor(Game.time * 14) % ks.length];
+      $('h-itemico').textContent = RACE_ITEMS[k].icon; $('h-itemuses').textContent = '';
+      $('h-itemname').textContent = '???';
+    } else if (key !== this.itemShown) {
+      const it = R.item && RACE_ITEMS[R.item];
+      $('h-itemico').textContent = it ? it.icon : '';
+      $('h-itemuses').textContent = it && R.uses > 1 ? '×' + R.uses : '';
+      $('h-itemname').textContent = it ? it.name + (isTouch ? ' · TAP ITEM' : ' · PRESS E') : 'GRAB A ? BOX';
+    }
+    this.itemShown = key;
+    box.classList.toggle('full', !!R.item); box.classList.toggle('roll', R.rollT > 0);
+    const list = $('h-rlist');
+    this.raceListT = (this.raceListT || 0) - 0.066;
+    if (this.raceListT > 0) return;
+    this.raceListT = 0.4;
+    list.innerHTML = '';
+    // short screens: the top few plus you
+    const all = R.standings(), max = innerHeight < 520 ? 4 : 8, rows = all.slice(0, max);
+    if (!rows.some((r) => r.me)) rows.push(all.find((r) => r.me));
+    for (const row of rows) {
+      const d = el('div', row.me ? 'me' : '');
+      d.appendChild(el('span', null, row.place + '. ' + (row.me ? 'YOU' : row.name)));
+      d.appendChild(el('span', null, row.fin !== null ? clockMs(row.fin) : 'LAP ' + clamp(Math.floor(row.s / R.L) + 1, 1, R.laps)));
+      list.appendChild(d);
     }
   },
   hud(dt, run, sk) {
@@ -550,6 +603,7 @@ const UI = {
       $('h-ytxt').textContent = gap < 25 ? 'IT\'S RIGHT BEHIND YOU!' : 'YETI ' + Math.round(gap) + ' M BEHIND';
     }
     const battle = Game.mode === 'battle';
+    if (Race.on) { this.raceHud(); if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label; return; }
     if (battle) {
       const tl = $('h-btime');
       tl.textContent = clockText(run.timeLeft);
@@ -655,9 +709,19 @@ const UI = {
   },
   refreshPartyResults() {
     const box = $('r-party');
-    const battle = this.lastResult && this.lastResult.mode === 'battle';
-    if ((!Net.inParty() && !battle) || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    const battle = this.lastResult && this.lastResult.mode === 'battle', race = this.lastResult && this.lastResult.mode === 'race' && Race.on;
+    if ((!Net.inParty() && !battle && !race) || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden'); box.innerHTML = '';
+    if (race) {
+      box.appendChild(el('div', 'panel-title', Race.online ? 'RACE RESULTS · PARTY ' + Net.code : 'RACE RESULTS'));
+      for (const row of Race.standings()) {
+        const d = el('div', 'rp' + (row.me ? ' me' : ''));
+        d.appendChild(el('span', null, row.place + '. ' + row.name));
+        d.appendChild(el('span', null, row.fin !== null ? clockMs(row.fin) : row.me && Race.dnf ? 'TIME UP' : 'still racing · lap ' + clamp(Math.floor(row.s / Race.L) + 1, 1, Race.laps)));
+        box.appendChild(d);
+      }
+      return;
+    }
     if (battle) {
       box.appendChild(el('div', 'panel-title', Net.inParty() ? 'SCOREBOARD · PARTY ' + Net.code : 'SCOREBOARD'));
       battleBoard().forEach((row, i) => {
@@ -810,7 +874,8 @@ const UI = {
     this.show('btn-party', Net.available());
     this.show('btn-share-game', SITE);
     pb.firstElementChild.textContent = inP ? 'PARTY · ' + Net.code + ' · ' + Net.count() + ' PLAYER' + (Net.count() === 1 ? '' : 'S') : 'PLAY WITH FRIENDS';
-    $('btn-play').firstElementChild.textContent = inP && !Net.isHost ? 'WAITING…' : 'DROP IN';
+    const need = SETTINGS.onlineRaceMinPlayers, n = Net.count();
+    $('btn-play').firstElementChild.textContent = inP && !Net.isHost ? 'WAITING…' : inP && Game.mode === 'race' && n < need ? 'RACERS ' + n + '/' + need : 'DROP IN';
     if ($('s-party').classList.contains('hidden')) return;
     $('pt-name').textContent = Net.name();
     this.show('pt-out', !inP); this.show('pt-in', inP);
@@ -819,17 +884,21 @@ const UI = {
     const list = $('pt-members'); list.innerHTML = '';
     const rows = [{ name: Net.displayName() + ' (you)', lead: Net.isHost, admin: Account.isAdmin() }].concat([...Net.peers.values()].map((p) => ({ name: p.name, lead: p.host, admin: !!p.admin })));
     for (const m of rows) { const row = el('div', 'pt-mem' + (m.admin ? ' admin' : '')); row.appendChild(el('span', null, m.name)); row.appendChild(el('span', m.lead ? 'lead' : '', m.lead ? 'LEADER' : '')); list.appendChild(row); }
-    $('pt-status').textContent = Net.peers.size === 0 ? 'Waiting for friends… Tell them the code! It can take a few seconds to connect.'
+    $('pt-status').textContent = Game.mode === 'race' && n < need ? 'ONLINE RACE: ' + n + '/' + need + ' players. You need ' + need + ' in the party to race online (' + fmt(SETTINGS.onlineRaceReward) + ' Mist Money per race).'
+      : Net.peers.size === 0 ? 'Waiting for friends… Tell them the code! It can take a few seconds to connect.'
+      : Game.mode === 'race' ? 'ONLINE RACE ready with ' + n + ' players! ' + (Net.isHost ? 'Press DROP IN to start the race.' : 'Waiting for the leader to start the race.')
       : Net.isHost ? 'You are the leader: pick the map and mode, then press DROP IN to start everyone at once.' : 'Waiting for the leader to drop in.';
   },
   refreshLobbyChoices() {
     document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x.dataset.mode === Game.mode));
     document.querySelectorAll('#weather .chip').forEach((x) => x.classList.toggle('active', x.dataset.w === Game.weather));
-    this.refreshMaps(); this.refreshRecords();
+    this.refreshMaps(); this.refreshRecords(); this.refreshParty();
   },
   share() {
     const r = this.lastResult; if (!r) return;
-    const msg = r.mode === 'battle'
+    const msg = r.mode === 'race'
+      ? 'I got ' + ordinal(r.place).toLowerCase() + ' place' + (r.raceTime ? ' in ' + clockMs(r.raceTime) : '') + ' in a MISTY 5 snowmobile race' + (r.online ? ' against my friends' : '') + '. Can you beat it? 🏁'
+      : r.mode === 'battle'
       ? 'I got ' + r.elims + ' knockout' + (r.elims === 1 ? '' : 's') + (r.won ? ' and WON' : '') + ' in a MISTY 5 ski battle. Can you beat it? 🏔️'
       : 'I skied ' + fmt(r.dist) + ' m in MISTY 5' + (r.bestTrick ? ' and landed a ' + r.bestTrick : '') + (r.mode === 'yeti' ? ' before the Yeti got me' : '') + '. Can you beat it? 🏔️';
     const url = SITE ? siteURL() : '';
@@ -842,7 +911,7 @@ const UI = {
 
 // ---------- input ----------
 const Input = {
-  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, fire: false, id: null, ox: 0, oy: 0 }, padPrevStart: false, padActive: false, mouseFire: false,
+  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, fire: false, id: null, ox: 0, oy: 0, left: false, right: false, gas: false, brake: false, item: false, hop: false }, padPrevStart: false, padActive: false, mouseFire: false,
   init() {
     const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     window.addEventListener('keydown', (e) => {
@@ -879,7 +948,7 @@ const Input = {
     const gl = $('gl');
     gl.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) this.mouseFire = true; });
     window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouseFire = false; });
-    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab'], ['t-fire', 'fire']]) {
+    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab'], ['t-fire', 'fire'], ['t-left', 'left'], ['t-right', 'right'], ['t-gas', 'gas'], ['t-brake', 'brake'], ['t-item', 'item'], ['t-hop', 'hop']]) {
       const b = $(id);
       const on = (e) => { e.preventDefault(); T[key] = true; b.classList.add('on'); AudioSys.init(); };
       const off = () => { T[key] = false; b.classList.remove('on'); };
@@ -896,7 +965,10 @@ const Input = {
     let fire = !!(k.KeyE || k.KeyX || k.KeyL || this.mouseFire);
     const T = this.touch;
     if (T.id !== null) { if (Math.abs(T.x) > 0.18) x = clamp(T.x * 1.25, -1, 1); if (Math.abs(T.y) > 0.3) y = clamp(T.y * 1.25, -1, 1); }
-    jump = jump || T.jump; grab = grab || T.grab; fire = fire || T.fire;
+    jump = jump || T.jump || T.hop; grab = grab || T.grab; fire = fire || T.fire || T.item;
+    // race buttons: steer, gas and brake
+    if (T.left || T.right) x = (T.right ? 1 : 0) - (T.left ? 1 : 0);
+    if (T.brake) y = 1; else if (T.gas) y = -1;
     let pad = null;
     if (this.padOk !== false && navigator.getGamepads) {
       try { const pads = navigator.getGamepads(); pad = pads ? Array.from(pads).find((p) => p && p.connected) : null; this.padOk = true; }

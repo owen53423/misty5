@@ -10,8 +10,8 @@ function defaultSave() {
     v: 1, mm: SETTINGS.startingMistMoney, lifetimeMM: 0, welcomed: false, map: 'misty',
     owned: ITEMS.filter((i) => i.def).map((i) => i.id),
     equip: Object.assign({}, DEFAULT_EQUIP),
-    best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0 },
-    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0 },
+    best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0, lap: 0 },
+    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0, races: 0, raceWins: 0, onlineRaces: 0 },
     daily: { day: -1, ids: [], prog: {}, done: {} },
     milestones: {},
     seenShopDay: -1, seenItems: [],
@@ -28,7 +28,7 @@ function sanitizeSave(d) {
   if (typeof d.mm === 'number' && isFinite(d.mm)) s.mm = Math.max(0, Math.floor(d.mm));
   if (typeof d.lifetimeMM === 'number') s.lifetimeMM = Math.max(0, d.lifetimeMM);
   s.welcomed = !!d.welcomed;
-  if (typeof d.map === 'string' && MAPS[d.map]) s.map = d.map;
+  if (typeof d.map === 'string' && MAPS[d.map] && !MAPS[d.map].raceOnly) s.map = d.map;
   if (Array.isArray(d.owned)) for (const id of d.owned) if (ITEM[id] && !s.owned.includes(id)) s.owned.push(id);
   if (d.equip && typeof d.equip === 'object') for (const k of Object.keys(DEFAULT_EQUIP)) if (ITEM[d.equip[k]] && s.owned.includes(d.equip[k])) s.equip[k] = d.equip[k];
   for (const grp of ['best', 'stats']) if (d[grp]) for (const k of Object.keys(s[grp])) if (typeof d[grp][k] === 'number') s[grp][k] = d[grp][k];
@@ -203,6 +203,10 @@ const MILESTONES = [
   { id: 'm_25k', text: 'Reach 25 km in one run', type: 'bestDist', target: 25000, reward: 15000 },
   { id: 'm_dist500', text: 'Ski 500 km in total', type: 'lifeDist', target: 500000, reward: 25000 },
   { id: 'm_misty100', text: 'Land 100 MISTY 5s', type: 'misty5', target: 100, reward: 20000, item: 'o_legend' },
+  // snowmobile races
+  { id: 'm_race1', text: 'Win a snowmobile race', type: 'raceWins', target: 1, reward: 1000 },
+  { id: 'm_race25', text: 'Win 25 snowmobile races', type: 'raceWins', target: 25, reward: 12000 },
+  { id: 'm_online10', text: 'Finish 10 online races', type: 'onlineRaces', target: 10, reward: 10000 },
 ];
 function ensureDaily() {
   const d = dayIndex();
@@ -227,6 +231,8 @@ function milestoneValue(m) {
     case 'elims': return save.stats.elims;
     case 'wins': return save.stats.wins;
     case 'boxes': return save.stats.boxes;
+    case 'raceWins': return save.stats.raceWins;
+    case 'onlineRaces': return save.stats.onlineRaces;
     default: return 0;
   }
 }

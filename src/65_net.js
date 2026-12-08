@@ -19,11 +19,13 @@ const NET_GRAB_NAME = [null, 'safety', 'mute', 'tail', 'japan', 'indy'];
 const r2 = (v) => Math.round(v * 100) / 100;
 
 const Net = {
-  lib: null, room: null, code: '', isHost: false, joinedAt: 0, peers: new Map(), acts: null, sendT: 0, hbT: 0, ends: new Map(),
+  lib: null, room: null, code: '', isHost: false, joinedAt: 0, peers: new Map(), acts: null, sendT: 0, hbT: 0, ends: new Map(), tag: '',
   available() { return SITE && typeof RTCPeerConnection !== 'undefined'; },
   name() { if (!save.netName) { save.netName = randomName(); persist(); } return save.netName; },
   shuffleName() { save.netName = randomName(); persist(); this.sendHello(); return save.netName; },
   inParty() { return !!this.room; },
+  // a short random id for me in this party (races use it to say whose snowball or ice patch it is)
+  selfTag() { return this.tag || 'me'; },
   count() { return this.room ? this.peers.size + 1 : 0; },
   async load() { if (!this.lib) this.lib = await import('./trystero.min.mjs'); return this.lib; },
   create() { return this.join(randomCode(), true); },
@@ -38,6 +40,7 @@ const Net = {
       this.room = lib.joinRoom({ appId: 'misty5.' + location.host, password: 'misty5-party-' + code, maxUsers: PARTY_MAX, relayConfig: { redundancy: 10 } }, 'party-' + code);
     } catch (e) { this.room = null; return { ok: false, msg: 'Multiplayer does not work in this browser' }; }
     this.code = code; this.isHost = !!host; this.joinedAt = Date.now(); this.ends.clear();
+    this.tag = hexOf(crypto.getRandomValues(new Uint8Array(4)));
     const R = this.room;
     this.acts = { hi: R.makeAction('hi'), st: R.makeAction('st'), ev: R.makeAction('ev') };
     this.acts.hi.onMessage((d, c) => this.onHello(c.peerId, d));
@@ -57,7 +60,7 @@ const Net = {
     UI.refreshParty();
   },
   send(act, data, target) { if (!this.acts) return; this.acts[act].send(data, target ? { target } : undefined).catch(() => {}); },
-  hello() { return { n: this.name(), eq: save.equip, h: this.isHost ? 1 : 0, j: this.joinedAt, s: Game.state === 'lobby' ? 'lobby' : 'run', a: Account.isAdmin() ? Account.pk : undefined }; },
+  hello() { return { n: this.name(), eq: myEquip(), h: this.isHost ? 1 : 0, j: this.joinedAt, s: Game.state === 'lobby' ? 'lobby' : 'run', a: Account.isAdmin() ? Account.pk : undefined, t: this.tag }; },
   // what other players call me (admins show their admin name)
   displayName() { return Account.isAdmin() ? '★ ' + Account.adminName().toUpperCase() : this.name(); },
   // someone says they're an admin: make them prove it by signing a random challenge
@@ -99,6 +102,7 @@ const Net = {
     if (pr.name !== shown || !pr.tag) { pr.name = shown; this.makeTag(pr); }
     this.checkAdmin(id, pr, d.a);
     pr.host = !!d.h; pr.joinedAt = typeof d.j === 'number' ? d.j : 0;
+    if (typeof d.t === 'string' && /^[0-9a-f]{8}$/.test(d.t)) pr.tag = d.t;
     if (d.s === 'lobby' || d.s === 'run') pr.mode = d.s;
     pr.lastT = performance.now() / 1000;
     if (pr.host && this.isHost && pr.joinedAt < this.joinedAt) this.isHost = false;
@@ -114,6 +118,8 @@ const Net = {
     pr.buf.push({ t: now, d });
     if (pr.buf.length > 12) pr.buf.shift();
     pr.dist = d[20] || 0; pr.score = d[21] || 0; pr.inv = !!d[23]; pr.elims = +d[24] || 0; pr.deaths = +d[25] || 0;
+    // races: finish time (1/100 s, 0 = still racing) and star power
+    pr.raceFin = +d[26] > 0 ? +d[26] / 100 : null; pr.raceStar = !!((+d[27] || 0) & 1);
   },
   onEvent(id, d) {
     const pr = this.peers.get(id);
@@ -158,13 +164,14 @@ const Net = {
         }
         break;
       case 'token': UI.toast('MIST TOKEN!', pr.name + ' found a Mist Token!'); AudioSys.play('checkpoint'); break;
+      case 'rball': case 'rice': case 'rpop': case 'rblz': case 'rbox': case 'rfin': Race.onNet(id, pr, d); break;
       case 'end': this.ends.set(id, { dist: +d.dist || 0, score: +d.score || 0, elims: +d.elims || 0, deaths: +d.deaths || 0 }); UI.refreshPartyResults(); break;
       default: break;
     }
   },
   applyLobby(d) {
     if (MAPS[d.map] && d.map !== MAP.id && Game.state !== 'playing') { applyMap(d.map); UI.toast(MAP.name, 'Your party leader picked this map'); }
-    if (d.mode === 'yeti' || d.mode === 'free' || d.mode === 'battle') Game.mode = d.mode;
+    if (['yeti', 'free', 'battle', 'race'].includes(d.mode)) Game.mode = d.mode;
     if (d.w === 'random' || PRESETS[d.w]) Game.weather = d.w;
     this.startWeather = PRESETS[d.pw] ? d.pw : '';
     UI.refreshLobbyChoices();
@@ -213,7 +220,7 @@ const Net = {
     const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };
     return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(r.root.rotation.y), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
       r2(A.crouch), r2(A.tuck), r2(A.air), NET_GRAB_CODE[p.grabType] || 0, r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
-      p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0];
+      p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0, ...Race.netExtra()];
   },
   tick(dt) {
     if (!this.room) return;

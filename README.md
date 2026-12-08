@@ -1,6 +1,6 @@
 # Misty 5
 
-A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, ski Mt. Rose above Lake Tahoe or the Shred Park, fight your friends in Battle mode, level the Battle Pass and spend your Mist Money in the Item Shop.
+A free 3D ski game you play in your browser. Outski the Yeti, land the Misty 5, ski Mt. Rose above Lake Tahoe or the Shred Park, fight your friends in Battle mode, race snowmobiles on Frosty Raceway, level the Battle Pass and spend your Mist Money in the Item Shop.
 
 **Play it:** https://owen53423.github.io/misty5/
 
@@ -20,9 +20,9 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 
 | File | What's in it |
 | --- | --- |
-| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
+| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Race mode (laps, bots, prizes, online race players and reward), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
 | `game-items.js` | Every skin: outfits, skis, trails, hats, blasters and rides (snowmobile, sled, tube, snowboard), with their colours, rarity and optional exact `price`. Also the Vault skin, Mist Token and creator-code rewards, Battle Pass rewards, `GUNS` (how each gun shoots) and `RIDES` (how each ride handles) |
-| `src/05_maps.js` | The maps: Misty Peak, Mt. Rose and Shred Park (zone names, steepness, trees, jumps and rails, Lake Tahoe, sign names) |
+| `src/05_maps.js` | The maps: Misty Peak, Mt. Rose, Shred Park and the Frosty Raceway race track (zone names, steepness, trees, jumps and rails, Lake Tahoe, sign names, lap length) |
 | `src/62_pass.js` | The Battle Pass tiers and what each one gives |
 | `homepage/index.html` | The website's front page |
 | `src/game.html` | The game's menus, buttons and colours (HTML and CSS) |
@@ -31,6 +31,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | `src/57_blaster.js` | Blasters, shots, balloons, mystery box guns |
 | `src/36_rides.js` | Snowmobile, sled, tube and snowboard models and rider poses |
 | `src/58_bots.js` | The computer skiers in Battle mode |
+| `src/59_race.js` | Race mode: laps, places, items, computer racers, online races |
 | `src/65_net.js` | Multiplayer parties |
 | `src/66_account.js` | Logging in to keep progress on other devices |
 | `src/67_admin.js` | Admin powers and cheats |
@@ -50,6 +51,8 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 - **Rides:** add an item with `type: 'ride'`, a `look.kind` (`snowmobile`, `sled`, `tube`, `snowboard`) and your colours. `always: true` keeps it in the shop's RIDES section and `price: 40000` sets an exact price. `RIDES` in `game-items.js` sets speed, engine, steering, grip, jump and spin for each kind.
 - **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
 - **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
+- **Race mode:** `raceLaps`, `raceBots`, `raceRewards` (Mist Money for 1st, 2nd, 3rd...), `onlineRaceMinPlayers` and `onlineRaceReward` in `game-settings.js`. The item odds are `RACE_ODDS` in `src/59_race.js`, and where the boost pads, ? boxes and jump go on the track is `RACE_LAYOUT` in `src/10_terrain.js`.
+- **Faster rides:** give a ride `stats: { engine: 2, speed: 1.4 }` in `game-items.js` to multiply its kind's `RIDES` numbers (2 = twice as much). That's how the Turbo Snowmobile, Frost Racer and Golden Snowmobile are faster than the normal one.
 - **Mt. Rose danger bonus:** `dangerBonusPerKm` and `dangerBonusMax` in `game-settings.js`. How fast the trees and rocks pile up is `ramp` on Mt. Rose in `src/05_maps.js`.
 - **LUXE items and trophies:** add `luxe: true, always: true, price: 75000` to an item to put it on the LUXE shelf. Trophies are `MILESTONES` in `src/60_save.js` (`item:` gives a trophy-only item marked `trophy: true, exclusive: true`). `bonusTierMistMoney` pays pass owners for every tier of XP past the last one.
 - **Admins:** `ADMINS` in `game-settings.js`. Log in to the game, open the account screen, press COPY PLAYER ID and paste it between the quotes next to the username. That account gets the ★ ADMIN PANEL (Mist Money, every item, max Battle Pass, cheats) and a gold ★ name in parties. It has to be the Player ID: anyone can make an account with the same username and a different password, and they won't be admin.

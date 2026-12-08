@@ -106,6 +106,7 @@ const world = {
     if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildBalloonMesh(ch, segs); buildBoxMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     buildKickersAndRails(ch, segs);
     buildArches(ch, segs);
+    if (MAP.lap) buildRaceTrack(ch, segs);
     if (ch.c === 0) buildStartArea(ch);
     ch.ready = true;
     ch.H = null;
@@ -429,6 +430,67 @@ function hideBox(b) {
   ch.boxMesh.setMatrixAt(b.i, ZERO_M4);
   ch.boxMesh.instanceMatrix.needsUpdate = true;
 }
+// race boxes come back a moment after someone drives through them
+function showBox(b) {
+  const ch = b.ch;
+  if (!ch || !ch.boxMesh) return;
+  _m4.makeTranslation(b.x, b.y, b.z);
+  ch.boxMesh.setMatrixAt(b.i, _m4);
+  ch.boxMesh.instanceMatrix.needsUpdate = true;
+}
+// ---------------- Race track: boost pads and edge flags ----------------
+let padMat = null;
+function padTexture() {
+  const c = makeCanvas(128, 256), g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#ff7a00'); gr.addColorStop(1, '#ffd23f');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 2; i++) {
+    const y = i * 128 + 24;
+    g.beginPath(); g.moveTo(14, y + 70); g.lineTo(64, y + 14); g.lineTo(114, y + 70); g.lineTo(114, y + 100); g.lineTo(64, y + 44); g.lineTo(14, y + 100); g.closePath(); g.fill();
+  }
+  g.strokeStyle = 'rgba(120,40,0,0.55)'; g.lineWidth = 8; g.strokeRect(4, -10, 120, 276);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+function buildRaceTrack(ch, segs) {
+  // boost pads: a small grid that hugs the snow
+  for (const seg of segs) for (const p of seg.pads) {
+    if (p.s < ch.s0 || p.s >= ch.s1) continue;
+    if (!padMat) padMat = new THREE.MeshBasicMaterial({ map: padTexture(), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const nl = 6, nw = 3, pos = [], uv = [], idx = [];
+    for (let i = 0; i <= nl; i++) for (let j = 0; j <= nw; j++) {
+      const a = (i / nl * 2 - 1) * p.hl, b = (j / nw * 2 - 1) * p.hw;
+      const x = p.x + p.fx * a + p.lx * b, z = p.z + p.fz * a + p.lz * b;
+      pos.push(x, visualH(x, z) + 0.06, z);
+      uv.push(j / nw, 1 - i / nl);
+    }
+    for (let i = 0; i < nl; i++) for (let j = 0; j < nw; j++) {
+      const a = i * (nw + 1) + j, b = a + nw + 1;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, padMat);
+    m.receiveShadow = true;
+    ch.group.add(m);
+  }
+  // red and blue race flags along both edges of the track
+  const pb = GB(), POLE = lin('#e5e7eb'), RED = lin('#ef4444'), BLUE = lin('#2563eb');
+  for (let s = Math.ceil(ch.s0 / 18) * 18; s < ch.s1; s += 18) {
+    if (s < 4) continue;
+    const t = trailDir(s), w = runHW(s);
+    for (const sgn of [-1, 1]) {
+      const off = sgn * (w + 2.5), px = cx(s) + t.lx * off, pz = -s + t.lz * off, py = visualH(px, pz);
+      gbCylinder(pb, px, py - 0.2, pz, px, py + 2.0, pz, 0.05, POLE);
+      gbBox(pb, px + t.lx * sgn * 0.48, py + 1.7, pz + t.lz * sgn * 0.48, Math.atan2(t.fx, t.fz), 0, 0.9, 0.55, 0.03, (Math.round(s / 18) + (sgn > 0 ? 1 : 0)) % 2 ? RED : BLUE);
+    }
+  }
+  if (pb.p.length) { const m = new THREE.Mesh(gbFinish(pb), MAT.prop); m.castShadow = true; ch.group.add(m); }
+}
 function buildRings(ch, segs) {
   for (const seg of segs) for (const r of seg.rings) {
     if (r.s < ch.s0 || r.s >= ch.s1) continue;
@@ -606,6 +668,7 @@ function buildArchMesh(ch, x, z, s, label, small, bg) {
 function buildArches(ch, segs) {
   for (const seg of segs) for (const a of seg.arches) {
     if (a.s < ch.s0 || a.s >= ch.s1) continue;
+    if (a.label) { buildArchMesh(ch, a.x, a.z, a.s, a.label, MAP.archSmall, a.finish ? ['#dc2626', '#7f1d1d'] : ['#7c3aed', '#4c1d95']); continue; }
     const names = MAP.archNames;
     const label = names ? names[(a.km - 1) % names.length] : a.km + ' KM';
     const small = names ? a.km + ' KM' : MAP.archSmall;

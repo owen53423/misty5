@@ -99,7 +99,7 @@ function applyMap(id) {
   if (Game.state === 'lobby' || Game.state === 'loading') player.pos.copy(lobbySpot);
   world.update(0, 0); world.flush(220);
   FX.tracks.clear();
-  if (save.map !== m.id) { save.map = m.id; persist(); }
+  if (save.map !== m.id && !m.raceOnly) { save.map = m.id; persist(); }
   return true;
 }
 function pickQualityKey(setting) {
@@ -131,9 +131,20 @@ const CH_FIELD = { elims: 'elims', boxes: 'boxes', balloons: 'balloons', stuns: 
 
 const Game = {
   state: 'loading', mode: 'yeti', weather: 'random', run: null, time: 0, fps: 60, lobbyView: 'play',
-  countdown: 0, cdLast: 0, caughtT: 0, slowmo: 0, timeScale: 1, prevState: null, perf: { acc: 0, n: 0, low: 0 },
+  countdown: 0, cdLast: 0, caughtT: 0, slowmo: 0, timeScale: 1, prevState: null, perf: { acc: 0, n: 0, low: 0 }, mapBeforeRace: '',
+  // pick a mode; RACE moves you to the race track and back again
+  setMode(m) {
+    this.mode = m;
+    if (m === 'race') { if (MAP.id !== 'race') { this.mapBeforeRace = MAP.id; applyMap('race'); } }
+    else if (MAP.raceOnly) applyMap(this.mapBeforeRace || save.map || 'misty');
+  },
   startRun(fromNet) {
     if (Net.inParty() && !Net.isHost && !fromNet) { UI.toast('PARTY', 'Waiting for the party leader to drop in'); return; }
+    if (this.mode === 'race' && Net.inParty() && !fromNet && Net.count() < SETTINGS.onlineRaceMinPlayers) {
+      UI.toast('ONLINE RACE', 'You need ' + SETTINGS.onlineRaceMinPlayers + ' players in the party to race online (' + Net.count() + ' now). Invite more friends, or leave the party to race bots.');
+      return;
+    }
+    if ((this.mode === 'race') !== !!MAP.raceOnly) this.setMode(this.mode);
     AudioSys.init();
     UI.show('s-party', false);
     BLAST.reset();
@@ -151,11 +162,12 @@ const Game = {
     yeti.reset(this.mode === 'yeti');
     const battle = this.mode === 'battle';
     if (battle && !Net.inParty()) Bots.spawn(SETTINGS.battleBots); else Bots.clear();
+    if (this.mode === 'race') Race.start(); else Race.stop();
     const best0 = this.mode === 'free' ? save.best.free : battle ? 0 : save.best.yeti;
     this.run = { score: 0, orbs: 0, dist: 0, maxSpeed: 0, speedKmh: 0, combo: 1, comboT: 0, bestTrick: '', bestPts: 0, tricks: 0, misty5: 0,
       backflips: 0, frontflips: 0, grabs: 0, bigspin: 0, grind: 0, rings: 0, checkpoints: 0, yetiTime: 0, maxCombo: 1, crashes: 0,
       nextCk: 1000, mmLive: 0, best0, passedBest: false, lastZoneK: -1, toasted: {}, orbChain: 0, orbChainT: 0, crashLog: [],
-      balloons: 0, stuns: 0, hits: 0, tokens: 0, elims: 0, deaths: 0, boxes: 0, timeLeft: battle ? SETTINGS.battleSeconds : 0, lastSec: 0 };
+      balloons: 0, stuns: 0, hits: 0, tokens: 0, elims: 0, deaths: 0, boxes: 0, timeLeft: battle ? SETTINGS.battleSeconds : 0, lastSec: 0, raceXp: 0 };
     this.state = 'countdown'; this.countdown = 3.0; this.cdLast = 4; this.slowmo = 0; this.timeScale = 1;
     UI.showHUD(true);
     Cam.reset(player);
@@ -170,6 +182,7 @@ const Game = {
     yeti.reset(false);
     BLAST.reset();
     Bots.clear();
+    Race.stop();
     player.state = 'idle'; player.vel.set(0, 0, 0); player.rig.root.visible = true; player.speed = 0; player.aimT = 0;
     player.pos.copy(lobbySpot);
     world.resetForRun(); world.update(0, 0); world.flush(200);
@@ -207,7 +220,7 @@ const Game = {
   // ---------- events from the player ----------
   addCombo() { const r = this.run; if (r.comboT > 0) r.combo = Math.min(10, r.combo + 1); else r.combo = 1; r.comboT = 3.2; r.maxCombo = Math.max(r.maxCombo, r.combo); if (r.combo > 1) AudioSys.play('combo', r.combo); },
   onLanding(t) {
-    const r = this.run; if (!r) return;
+    const r = this.run; if (!r || this.mode === 'race') return;
     const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
     const isTrick = t.spinDeg >= 180 || nf > 0 || grabbed || t.airT > 1.5;
     if (!isTrick) return;
@@ -238,7 +251,7 @@ const Game = {
       AudioSys.play(t.result === 'sketchy' ? 'sketchy' : 'trick', Math.min(3, Math.floor(pts / 450)));
       if (t.result === 'clean') FX.burst('trick', p.x, p.y, p.z);
     }
-    if (t.result === 'clean' && (t.spinDeg >= 360 || nf > 0)) { const sp = player.vel.length(); if (sp > 1) player.vel.multiplyScalar(Math.min(MAX_SPEED * Admin.speedMul(), sp + 2.5) / sp); }
+    if (t.result === 'clean' && (t.spinDeg >= 360 || nf > 0)) { const sp = player.vel.length(), top = MAX_SPEED * Admin.speedMul() * curRide().speed; if (sp > 1) player.vel.multiplyScalar(Math.max(sp, Math.min(top, sp + 2.5)) / sp); }
     this.liveChallenges();
   },
   onRailDone(name, dist) {
@@ -258,9 +271,10 @@ const Game = {
     if (this.state === 'playing' && reason !== 'yeti' && reason !== 'blaster') UI.popup(reason === 'landing' ? 'BAILED!' : 'WIPEOUT!', '', 'sketchy');
   },
   // ---------- blasters & Battle mode ----------
-  onBox() {
+  onBox(b) {
     const r = this.run; if (!r) return;
     r.boxes++;
+    if (this.mode === 'race') { if (b) Race.onPlayerBox(b); this.liveChallenges(); return; }
     const G = BLAST.giveRandom();
     UI.popup('MYSTERY BOX!', G.name + ' · ' + G.ammo + ' SHOTS', 'info');
     AudioSys.play('buy'); UI.flash('fx-flash', 0.25, 0.4);
@@ -386,11 +400,32 @@ const Game = {
     this.state = 'results';
     this.slowmo = 0; this.timeScale = 1;
     UI.showHUD(false); UI.show('s-pause', false); UI.show('s-settings', false);
-    AudioSys.silenceLoops(); Music.setIntensity(0);
-    const mode = this.mode, battle = mode === 'battle';
+    AudioSys.silenceLoops(); Music.setIntensity(0); $('fx-speed').style.opacity = 0;
+    const mode = this.mode, battle = mode === 'battle', race = mode === 'race' && Race.on;
     const lines = [];
-    const E = runEarnings(r), mmDist = E.dist, mmOrbs = E.orbs, mmTricks = E.tricks, mmCk = E.ck;
-    let place = 0, won = false, mmBattle = 0;
+    const E = runEarnings(r);
+    // races pay for the race itself, not for distance or tricks
+    if (race) { E.dist = 0; E.tricks = 0; E.orbs = 0; E.ck = 0; E.bonus = 0; }
+    const mmDist = E.dist, mmOrbs = E.orbs, mmTricks = E.tricks, mmCk = E.ck;
+    let place = 0, won = false, mmBattle = 0, raceTime = 0;
+    if (race) {
+      if (!Race.done) Race.finish(true);
+      place = Race.place; won = place === 1 && !Race.dnf;
+      raceTime = Race.myFin || 0;
+      if (Race.online) {
+        lines.push(['Online race', Race.startN + ' racers · ' + ordinal(place), SETTINGS.onlineRaceReward]);
+        mmBattle = SETTINGS.onlineRaceReward;
+      } else {
+        const pay = Race.dnf ? 0 : (SETTINGS.raceRewards[place - 1] || 0);
+        lines.push([ordinal(place) + ' place', Race.dnf ? 'time up' : clockMs(raceTime), pay]);
+        mmBattle = pay;
+      }
+      r.raceXp = Race.online ? 800 : [600, 400, 250][place - 1] || 100;
+      save.stats.races++;
+      if (Race.online) save.stats.onlineRaces++;
+      if (won) save.stats.raceWins++;
+      if (Race.bestLap && (!save.best.lap || Race.bestLap < save.best.lap)) save.best.lap = Math.round(Race.bestLap * 10) / 10;
+    }
     if (battle) {
       const board = battleBoard();
       place = board.findIndex((row) => row.me) + 1;
@@ -399,15 +434,16 @@ const Game = {
       mmBattle = r.elims * SETTINGS.mistMoneyPerElim;
       if (won) { lines.push(['Most knockouts!', '1st place', SETTINGS.battleWinBonus]); mmBattle += SETTINGS.battleWinBonus; }
     }
-    lines.push(['Distance', fmt(r.dist) + ' m', mmDist]);
-    if (r.orbs || !battle) lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
-    if (r.score || !battle) lines.push(['Trick score', fmt(r.score), mmTricks]);
+    if (!race) lines.push(['Distance', fmt(r.dist) + ' m', mmDist]);
+    if (!race && (r.orbs || !battle)) lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
+    if (!race && (r.score || !battle)) lines.push(['Trick score', fmt(r.score), mmTricks]);
     if (r.checkpoints) lines.push(['Checkpoints', r.checkpoints, mmCk]);
     if (E.bonus > 0) lines.push([MAP.name + ' danger bonus', '×' + E.mult, E.bonus]);
     const ch = this.finalizeChallenges();
     const prevBest = mode === 'free' ? save.best.free : battle ? save.best.battle : save.best.yeti;
-    const newBest = battle ? r.elims > prevBest && r.elims > 0 : r.dist > prevBest && r.dist > 100;
-    if (mode === 'free') save.best.free = Math.max(save.best.free, r.dist);
+    const newBest = race ? !!Race.bestLap && save.best.lap === Math.round(Race.bestLap * 10) / 10 && save.stats.races > 1 : battle ? r.elims > prevBest && r.elims > 0 : r.dist > prevBest && r.dist > 100;
+    if (race) { /* race records are saved above */ }
+    else if (mode === 'free') save.best.free = Math.max(save.best.free, r.dist);
     else if (battle) { save.best.battle = Math.max(save.best.battle, r.elims); save.stats.elims += r.elims; if (won) save.stats.wins++; }
     else save.best.yeti = Math.max(save.best.yeti, r.dist);
     save.stats.boxes += r.boxes;
@@ -421,12 +457,14 @@ const Game = {
     const ms = this.checkMilestones(true);
     for (const m of ms) { lines.push(m); total += m[2]; }
     persist();
-    const reason2 = battle ? (won ? 'YOU WON THE BATTLE!' : 'BATTLE OVER · ' + ordinal(place) + ' PLACE') : reason === 'yeti' ? 'THE YETI GOT YOU' : 'RUN COMPLETE';
+    const reason2 = race ? (won ? 'YOU WON THE RACE!' : Race.dnf ? 'TIME UP · ' + ordinal(place) + ' PLACE' : 'RACE OVER · ' + ordinal(place) + ' PLACE')
+      : battle ? (won ? 'YOU WON THE BATTLE!' : 'BATTLE OVER · ' + ordinal(place) + ' PLACE') : reason === 'yeti' ? 'THE YETI GOT YOU' : 'RUN COMPLETE';
     const pass = PassSys.addXp(PassSys.runXp(r), ch.length);
     for (const rw of pass.rewards) setTimeout(() => UI.toast('BATTLE PASS TIER ' + rw.tier, rw.text), 900);
     persist();
     Net.onLocalEnd(r);
-    UI.showResults({ reason: reason2, dist: r.dist, lines, total, newBest, bestTrick: r.bestTrick, mode, pass, token: r.tokens > 0, elims: r.elims, place, won, head: battle ? r.elims + (r.elims === 1 ? ' KNOCKOUT' : ' KNOCKOUTS') : null });
+    UI.showResults({ reason: reason2, dist: r.dist, lines, total, newBest, bestTrick: r.bestTrick, mode, pass, token: r.tokens > 0, elims: r.elims, place, won, raceTime, bestLap: race ? Race.bestLap : 0, online: race && Race.online,
+      head: race ? ordinal(place) + ' PLACE' : battle ? r.elims + (r.elims === 1 ? ' KNOCKOUT' : ' KNOCKOUTS') : null });
     Cam.orbit = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
   },
   applyQualitySetting() {
@@ -454,6 +492,7 @@ const Game = {
   updateCountdown(dt) {
     this.countdown -= dt;
     if (Bots.list.length) Bots.update(dt, false);
+    if (Race.on) { Input.read(player.input); Race.countdown(dt, this.countdown); }
     const n = Math.ceil(this.countdown);
     if (n !== this.cdLast && n > 0) { this.cdLast = n; UI.center(String(n)); AudioSys.play('beep', 0); }
     player.updateVisual(dt);
@@ -464,20 +503,24 @@ const Game = {
       setTimeout(() => { if ($('h-center').textContent === 'GO!') UI.center(''); }, 700);
       const t = trailDir(-6);
       player.vel.set(t.fx * 7, 0, t.fz * 7);
+      if (Race.on) Race.go();
       if (this.mode === 'free') setTimeout(() => { if (this.state === 'playing') UI.popup('FREE RIDE', 'PAUSE (ESC / II) WHEN DONE TO COLLECT', 'info'); }, 900);
       if (this.mode === 'battle') setTimeout(() => { if (this.state === 'playing') UI.popup('BATTLE!', 'MOST KNOCKOUTS WINS · GRAB ? BOXES', 'info'); }, 900);
+      if (this.mode === 'race') setTimeout(() => { if (this.state === 'playing') UI.popup(Race.online ? 'ONLINE RACE!' : 'RACE!', Race.laps + ' LAPS · GRAB ? BOXES FOR ITEMS', 'info'); }, 900);
     }
   },
   updatePlaying(dt, realDt) {
     const r = this.run;
     Input.read(player.input);
+    if (Race.on && Race.done) Race.autopilot(player.input);
     player.frameInput(dt);
     const n = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / n;
     for (let i = 0; i < n; i++) { player.step(h); if (this.state !== 'playing') break; }
     if (this.state !== 'playing') return;
-    BLAST.tryFire(dt);
+    if (!Race.on) BLAST.tryFire(dt);
     player.updateVisual(dt);
+    if (Race.on) { Race.update(dt, true); if (this.state !== 'playing') return; }
     if (this.mode === 'battle') {
       if (Bots.list.length) Bots.update(dt, true);
       r.timeLeft -= dt;
@@ -493,19 +536,19 @@ const Game = {
     r.orbChainT -= dt;
     // zones & checkpoints
     const k = Math.floor(s / ZONE_LEN);
-    if (k !== r.lastZoneK && s > 2) {
+    if (k !== r.lastZoneK && s > 2 && !Race.on) {
       r.lastZoneK = k;
       const zt = zoneTypeOf(k);
       UI.zone(zoneName(zt, k), ZONE_INFO[zt].color, k === 0 ? 'WELCOME TO' : 'ENTERING');
     }
-    if (s >= r.nextCk) {
+    if (s >= r.nextCk && !Race.on) {
       const km = Math.round(r.nextCk / 1000);
       r.checkpoints++; r.nextCk += 1000;
       const db = dangerBonus(km * 1000);
       UI.popup(km + ' KM', MAP.ramp && db > 1 ? 'DANGER BONUS ×' + db + ' · MORE TREES AHEAD' : 'CHECKPOINT  +' + fmt(SETTINGS.mistMoneyPerCheckpoint) + ' MIST MONEY', 'info');
       AudioSys.play('checkpoint');
     }
-    if (!r.passedBest && r.best0 > 300 && r.dist > r.best0) { r.passedBest = true; UI.popup('NEW RECORD!', 'KEEP GOING', 'info'); AudioSys.play('checkpoint'); }
+    if (!r.passedBest && r.best0 > 300 && r.dist > r.best0 && !Race.on) { r.passedBest = true; UI.popup('NEW RECORD!', 'KEEP GOING', 'info'); AudioSys.play('checkpoint'); }
     // yeti
     yeti.record(s, player.pos.x);
     if (yeti.enabled && !yeti.active && s > SETTINGS.yetiWakesAt) {
@@ -530,7 +573,7 @@ const Game = {
     const sf = clamp((player.speed - 22) / 18, 0, 1);
     $('fx-speed').style.opacity = (sf * 0.55 + Cam.boost * 0.4).toFixed(3);
     const carve = clamp(Math.abs(player.turnRate) * player.speed / 35, 0, 1);
-    AudioSys.loops(player.speed, rideKindOf(save.equip) === 'snowmobile' ? carve * 0.3 : carve, player.grounded, player.state === 'grind', rideKindOf(save.equip) === 'snowmobile' && player.state !== 'crash');
+    AudioSys.loops(player.speed, rideKindOf(myEquip()) === 'snowmobile' ? carve * 0.3 : carve, player.grounded, player.state === 'grind', rideKindOf(myEquip()) === 'snowmobile' && player.state !== 'crash');
     FX.spray(player, dt);
     const tr = ITEM[save.equip.trail];
     if (tr && tr.look.kind !== 'none' && player.state !== 'crash') FX.trail(player, dt, tr.look.kind, tr.look.colors);
@@ -559,8 +602,8 @@ const Game = {
   },
   updateResults(dt) {
     if (Bots.list.length) Bots.update(dt, false);
-    if (player.state === 'crash') { player.crashStep(dt); }
-    player.updateVisual(dt);
+    if (Race.on) Race.updateResults(dt);
+    else { if (player.state === 'crash') { player.crashStep(dt); } player.updateVisual(dt); }
     if (yeti.active) yeti.update(dt, player, 0);
     Cam.orbitAround(dt, player.pos, 9, 3.2);
   },
@@ -699,6 +742,7 @@ async function boot() {
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
     items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
+    Race, trackPos, padAt, curRide, rideStatsOf, myEquip,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,

@@ -12,7 +12,7 @@ const RIDE_GRAB_NAME = {
   tube: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE' },
 };
 // what the local player is riding right now
-function curRide() { return rideStats(rideKindOf(save.equip)); }
+function curRide() { return rideStatsOf(myEquip().ride); }
 const SHORT_SPIN = { 540: '5', 720: '7', 900: '9', 1080: '10', 1260: '12', 1440: '14', 1620: '16', 1800: '18' };
 function trickName(spinDeg, flips, grab, sw) {
   const nf = Math.abs(flips), front = flips > 0;
@@ -22,7 +22,7 @@ function trickName(spinDeg, flips, grab, sw) {
   else if (spinDeg === 0) name = pre + (front ? 'FRONTFLIP' : 'BACKFLIP');
   else name = pre + (front ? 'MISTY ' : 'CORK ') + (SHORT_SPIN[spinDeg] || String(spinDeg));
   if (sw && name) name = 'SWITCH ' + name;
-  const rg = RIDE_GRAB_NAME[rideKindOf(save.equip)];
+  const rg = RIDE_GRAB_NAME[rideKindOf(myEquip())];
   if (grab) name = name ? name + ' ' + (rg || GRAB_NAME)[grab] : rg ? rg[grab] : GRAB_NAME[grab] + ' GRAB';
   return name;
 }
@@ -37,6 +37,8 @@ const player = {
   rail: null, railT: 0, railSpeed: 0, railDist: 0, railStyle: 0, railStyleChanged: false, railStartStyle: 0, sparkAcc: 0,
   crashT: 0, tumbleVel: V3(), tumbleRot: V3(), tumble: V3(), invuln: 0,
   switchStance: false, trackLast: V3(), trackBreak: true, drawY: 0, lastZoneK: -99, aimT: 0, aimYaw: 0, hp: 3,
+  // RACE mode: turbo, star power, spin-out and the jump trick
+  rx: { boostT: 0, starT: 0, spinT: 0, spinA: 0, trick: false, trickA: 0, fxT: 0 },
   init() {
     this.rig = buildRig();
     scene.add(this.rig.root);
@@ -55,6 +57,7 @@ const player = {
     this.tumble.set(0, 0, 0);
     this.rail = null;
     this.drawY = this.pos.y;
+    Object.assign(this.rx, { boostT: 0, starT: 0, spinT: 0, spinA: 0, trick: false, trickA: 0, fxT: 0 });
     FX.tracks.clear();
   },
   // ---------- per-frame (before substeps) ----------
@@ -69,7 +72,12 @@ const player = {
     } else if (this.state === 'grind') {
       if (inp.jump && !this.prevJump) this.exitGrind(true);
     } else this.jumpCharge = 0;
-    if (this.state === 'air') {
+    if (this.state === 'air' && Game.mode === 'race') {
+      // RACE: press HOP high in the air for a trick, land it for a turbo
+      if (inp.jump && !this.prevJump && !this.rx.trick && this.pos.y - groundH(this.pos.x, this.pos.z) > 1.4) {
+        this.rx.trick = true; this.rx.trickA = 0; AudioSys.play('trick', 0);
+      }
+    } else if (this.state === 'air') {
       if (!this.flipArmed && Math.abs(inp.y) < 0.3) this.flipArmed = true;
       if (inp.grab && !this.grabType) {
         this.grabType = inp.y < -0.3 ? 'mute' : inp.y > 0.3 ? 'tail' : inp.x < -0.3 ? 'japan' : inp.x > 0.3 ? 'indy' : 'safety';
@@ -80,6 +88,10 @@ const player = {
   },
   step(dt) {
     if (this.invuln > 0) this.invuln -= dt;
+    const X = this.rx;
+    if (X.boostT > 0) X.boostT -= dt;
+    if (X.starT > 0) X.starT -= dt;
+    if (X.spinT > 0) { X.spinT -= dt; if (X.spinT <= 0) X.spinA = 0; }
     _prev.copy(this.pos);
     switch (this.state) {
       case 'ground': this.groundStep(dt); break;
@@ -101,8 +113,9 @@ const player = {
     const spd = this.vel.length(), sf = clamp(spd / 35, 0, 1);
     const tuck = inp.tuck, brake = inp.brake;
     const R = curRide();
-    const rate = lerp(2.6, 1.4, sf) * (tuck ? 0.72 : 1) * (brake ? 1.15 : 1) * R.turn;
-    this.heading += -inp.x * rate * dt;
+    const race = Game.mode === 'race', X = this.rx, spun = race && X.spinT > 0;
+    const rate = lerp(2.6, 1.4, sf) * (tuck && !race ? 0.72 : 1) * (brake ? 1.15 : 1) * R.turn;
+    this.heading += -(spun ? 0 : inp.x) * rate * dt;
     _F.set(-Math.sin(this.heading), 0, -Math.cos(this.heading));
     _F.addScaledVector(n, -_F.dot(n)).normalize();
     const vn = this.vel.dot(n);
@@ -113,13 +126,19 @@ const player = {
     const mu = (brake ? 0.16 : tuck ? 0.032 : 0.045) * (sm > 1 ? 0.6 : 1);
     if (spd > 0.05) _A.addScaledVector(this.vel, -mu * N / spd);
     const kd = (brake ? 0.009 : tuck ? 0.0016 : 0.0040) / (sm * sm * R.speed * R.speed);
-    const top = MAX_SPEED * sm * R.speed;
+    let top = MAX_SPEED * sm * R.speed;
+    if (race) top *= 1 + (X.boostT > 0 ? 0.3 : 0) + (X.starT > 0 ? 0.15 : 0);
     _A.addScaledVector(this.vel, -kd * spd);
     const vf = this.vel.dot(_F);
     const axis = (vf >= -0.3 || spd < 1.5) ? 1 : -1;
     this.switchStance = axis < 0;
     this.pushing = 0;
-    if (R.engine) {
+    if (race) {
+      // RACE: GAS (↑) is the throttle, BRAKE (↓) stops you. Turbo and star power push extra.
+      if (tuck && !spun) _A.addScaledVector(_F, Math.max(R.engine, 9) * axis * 1.3 * clamp(1 - spd / top, 0, 1));
+      if (!spun && (X.boostT > 0 || X.starT > 0)) _A.addScaledVector(_F, (X.boostT > 0 ? 26 : 9) * axis * clamp(1.15 - spd / top, 0, 1));
+      if (spun) this.vel.multiplyScalar(Math.max(0, 1 - 1.0 * dt));
+    } else if (R.engine) {
       // engine: always pulling, tuck (↑) opens the throttle; it fades out near top speed
       if (!brake) _A.addScaledVector(_F, R.engine * axis * (tuck ? 1.3 : 0.75) * clamp(1 - spd / top, 0, 1));
     } else if (tuck && spd < 9) { _A.addScaledVector(_F, 3.4 * axis); this.pushing = 1; }
@@ -182,7 +201,8 @@ const player = {
     // landing assist: about to touch down -> rotate to the nearest clean landing
     const fx2 = this.pos.x + this.vel.x * 0.22, fz2 = this.pos.z + this.vel.z * 0.22;
     const landing = (this.pos.y + this.vel.y * 0.22 - 0.24) < groundH(fx2, fz2);
-    const spinIn = this.airT > 0.16 && !landing ? -inp.x : 0;
+    const race = Game.mode === 'race';
+    const spinIn = this.airT > 0.16 && !landing && !race ? -inp.x : 0;
     const rs = curRide().spin;
     if (Math.abs(spinIn) > 0.25) this.spinVel = approach(this.spinVel, Math.sign(spinIn) * SETTINGS.spinSpeed * rs, 26 * dt);
     else {
@@ -194,7 +214,7 @@ const player = {
       this.spinVel = clamp((tgt - this.spin) * (landing ? 12 : 7), -sMax, sMax);
     }
     this.spin += this.spinVel * dt;
-    const flipIn = this.flipArmed && this.airT > 0.12 && !landing ? -inp.y : 0;
+    const flipIn = this.flipArmed && this.airT > 0.12 && !landing && !race ? -inp.y : 0;
     if (Math.abs(flipIn) > 0.3) this.flipVel = approach(this.flipVel, Math.sign(flipIn) * SETTINGS.flipSpeed * rs, 24 * dt);
     else {
       const k = this.flip / TAU, dir = Math.sign(this.flipVel) || 1;
@@ -230,6 +250,7 @@ const player = {
     this.grabType = null;
     if (result === 'crash') { this.crash('landing'); return; }
     this.state = 'ground'; this.grounded = true;
+    if (this.rx.trick) { this.rx.trick = false; this.rx.trickA = 0; Race.onTrickLanded(); }
     this.switchStance = backward;
     if (result === 'sketchy') this.vel.multiplyScalar(0.82);
     else if (impact > 10) this.vel.multiplyScalar(0.93);
@@ -387,7 +408,7 @@ const player = {
       if (seg.boxes) for (const b of seg.boxes) {
         if (b.taken || Math.abs(b.s - s) > 3) continue;
         const dx = b.x - this.pos.x, dz = b.z - this.pos.z, dy = b.y - (this.pos.y + 0.9);
-        if (dx * dx + dz * dz < 5 && Math.abs(dy) < 2.6) { b.taken = true; hideBox(b); FX.burst('trick', b.x, b.y, b.z, { cols: [[0.66, 0.33, 0.97], [0.93, 0.28, 0.6], [1, 0.82, 0.25]] }); Game.onBox(b); }
+        if (dx * dx + dz * dz < (Race.on ? 9 : 5) && Math.abs(dy) < 2.6) { b.taken = true; hideBox(b); FX.burst('trick', b.x, b.y, b.z, { cols: [[0.66, 0.33, 0.97], [0.93, 0.28, 0.6], [1, 0.82, 0.25]] }); Game.onBox(b); }
       }
       for (const r of seg.rings) {
         if (r.passed || Math.abs(r.s - s) > 4) continue;
@@ -398,8 +419,8 @@ const player = {
           if (dist < r.r + 0.6) {
             r.passed = true;
             if (r.obj) r.obj.visible = false;
-            const sp = this.vel.length();
-            if (sp > 0.1) this.vel.multiplyScalar(Math.min(MAX_SPEED * Admin.speedMul(), sp + 7) / sp);
+            const sp = this.vel.length(), top = MAX_SPEED * Admin.speedMul() * curRide().speed;
+            if (sp > 0.1) this.vel.multiplyScalar(Math.max(sp, Math.min(top * (Game.mode === 'race' ? 1.3 : 1), sp + 7)) / sp);
             FX.burst('ring', r.x, r.y, r.z, { r: r.r, lx: r.fz, lz: -r.fx });
             Game.onRing();
           }
@@ -422,9 +443,14 @@ const player = {
       if (Math.abs(this.drawY - ty) > 0.5) this.drawY = ty;
     } else this.drawY = ty;
     r.root.position.set(this.pos.x, this.drawY, this.pos.z);
-    const yaw = this.heading + (st === 'air' ? this.spin : 0);
+    const X = this.rx;
+    if (X.spinT > 0) X.spinA = (1 - Math.pow(clamp(X.spinT / 1.0, 0, 1), 2)) * 2 * TAU;
+    const yaw = this.heading + (st === 'air' ? this.spin : 0) + X.spinA;
     r.root.rotation.set(0, yaw, 0);
-    if (st === 'air') {
+    if (st === 'air' && X.trick) {
+      X.trickA = Math.min(TAU, X.trickA + dt * 13);
+      r.air.rotation.set(0, 0, X.trickA);
+    } else if (st === 'air') {
       const spinMix = clamp(Math.abs(this.spinVel) / SETTINGS.spinSpeed, 0, 1);
       r.air.rotation.set(-this.flip, 0, Math.sin(this.flip) * 0.35 * spinMix);
     } else if (st === 'crash') {
@@ -438,7 +464,7 @@ const player = {
     const leanT = st === 'ground' ? clamp(Math.atan(sp * this.turnRate / G), -0.75, 0.75) : 0;
     const P = {
       crouch: st === 'ground' ? (this.jumpCharge > 0 ? 0.5 + this.jumpCharge : 0) : st === 'grind' ? 0.35 : 0,
-      tuck: (st === 'ground' && this.input.tuck && !this.pushing) ? 1 : 0,
+      tuck: (st === 'ground' && this.input.tuck && !this.pushing) ? (Game.mode === 'race' ? 0.5 : 1) : 0,
       air: st === 'air' ? clamp(this.airT * 3, 0, 1) : 0,
       grab: st === 'air' ? this.grabType : null,
       lean: leanT,
@@ -457,10 +483,10 @@ const player = {
     // blink when invulnerable
     r.root.visible = !(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 === 0);
     // packed snow behind you
-    FX.tracks.setKind(rideKindOf(save.equip));
+    FX.tracks.setKind(rideKindOf(myEquip()));
     if (st === 'ground') {
       FX.tracks.step(this.pos.x, this.pos.z, this.heading, sp, this.input.brake);
-      if (rideKindOf(save.equip) === 'snowmobile') FX.rooster(this.pos.x, this.drawY, this.pos.z, this.heading, sp, dt);
+      if (rideKindOf(myEquip()) === 'snowmobile') FX.rooster(this.pos.x, this.drawY, this.pos.z, this.heading, sp, dt);
     } else FX.tracks.cut();
   },
 };

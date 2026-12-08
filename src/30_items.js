@@ -6,6 +6,20 @@ const DEFAULT_EQUIP = { outfit: 'o_rookie', skis: 's_classic', trail: 't_none', 
 // what someone is riding: 'skis', 'snowmobile', 'sled', 'tube' or 'snowboard'
 function rideKindOf(eq) { const it = eq && ITEM[eq.ride]; const k = it && it.look && it.look.kind; return RIDES[k] ? k : 'skis'; }
 function rideStats(kind) { return RIDES[kind] || RIDES.skis; }
+// one ride's handling: its kind's RIDES numbers times the item's own stats (the faster snowmobiles)
+const rideStatCache = new Map();
+function rideStatsOf(id) {
+  let r = rideStatCache.get(id);
+  if (r) return r;
+  const it = ITEM[id];
+  r = Object.assign({}, rideStats(rideKindOf({ ride: id })));
+  if (it && it.stats) for (const key of Object.keys(it.stats)) if (typeof r[key] === 'number' && typeof it.stats[key] === 'number') r[key] *= it.stats[key];
+  rideStatCache.set(id, r);
+  return r;
+}
+// what the local player has on right now: RACE mode swaps in a snowmobile (see src/59_race.js)
+let raceEquip = null;
+function myEquip() { return raceEquip || save.equip; }
 
 // ---------------- Pattern textures ----------------
 const patCache = new Map();

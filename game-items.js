@@ -15,8 +15,6 @@
 //    price   an exact price in Mist Money (leave it out and the rarity decides)
 //    luxe    true = always in the shop's LUXE section (big-ticket items to save up for)
 //    trophy  true = never sold; a trophy in Challenges unlocks it (see MILESTONES in src/60_save.js)
-//    luxe    true = always in the shop's LUXE section (big-ticket items to save up for)
-//    trophy  true = never sold; a trophy in Challenges unlocks it (see MILESTONES in src/60_save.js)
 //    exclusive true = never sold; you only get it from a Mist Token
 //    pass    true = never sold; it's a Battle Pass reward (see src/62_pass.js)
 //    codeOnly true = never sold; a creator code unlocks it (see CREATOR_CODES in game-settings.js)
@@ -42,6 +40,9 @@
 //  Ride look:   kind ('skis' | 'snowmobile' | 'sled' | 'tube' | 'snowboard') + colours:
 //    body, accent, seat, stripe (snowmobile) · body, rail, rope (sled) · body, handle (tube)
 //    base, pat, c1, c2 (snowboard, same patterns as skis). How each kind handles: RIDES below.
+//    turbo: true = racing spoiler and glowing twin exhausts (snowmobile)
+//  Ride stats (optional): stats: { engine: 2, speed: 1.4 } multiplies that ride's RIDES numbers,
+//    so this one ride is better than the normal kind (2 = twice as much)
 // ============================================================
 
 // Base prices by rarity. Final price = rarity price x type multiplier, rounded to 50.
@@ -52,7 +53,6 @@ const RARITY = {
   epic:      { name: 'EPIC',      price: 1500, order: 3 },
   legendary: { name: 'LEGENDARY', price: 2200, order: 4 },
   mythic:    { name: 'MISTY',     price: 3000, order: 5 },
-  exotic:    { name: 'EXOTIC',    price: 50000, order: 6 },
   exotic:    { name: 'EXOTIC',    price: 50000, order: 6 },
   ultra:     { name: 'ULTRA RARE', price: 1000000, order: 7 },
 };
@@ -246,6 +246,9 @@ const ITEMS = [
   { id: 'r_sled', type: 'ride', name: 'Racing Sled', rarity: 'rare', always: true, price: 5000, desc: 'Sit down and send it. Super fast in a straight line.', look: { kind: 'sled', body: '#dc2626', rail: '#cbd5e1', rope: '#facc15' } },
   { id: 'r_snowboard', type: 'ride', name: 'Snowboard', rarity: 'epic', always: true, price: 10000, desc: 'Ride sideways like a pro. Spins a little faster than skis.', look: { kind: 'snowboard', base: '#0ea5e9', pat: 'bolt', c1: '#ffffff', c2: '#facc15' } },
   { id: 'r_snowmobile', type: 'ride', name: 'Snowmobile', rarity: 'legendary', always: true, price: 40000, desc: 'Engine power: keeps going on flat snow and tops out way faster than skis.', look: { kind: 'snowmobile', body: '#e11d48', accent: '#111827', seat: '#1f2937', stripe: '#fbbf24' } },
+  // faster snowmobiles: stats multiply the normal Snowmobile (engine 2 = twice the push)
+  { id: 'r_turbomobile', type: 'ride', name: 'Turbo Snowmobile', rarity: 'exotic', always: true, price: 100000, desc: '2x the engine of a Snowmobile, a faster top speed and sharper steering.', look: { kind: 'snowmobile', body: '#111827', accent: '#ef4444', seat: '#0b0f19', stripe: '#f97316', turbo: true }, stats: { engine: 2, speed: 1.4, turn: 1.2, grip: 1.2 } },
+  { id: 'r_frostmobile', type: 'ride', name: 'Frost Racer', rarity: 'exotic', always: true, price: 125000, desc: 'Ice-blue race machine with 2x the engine of a Snowmobile.', look: { kind: 'snowmobile', body: '#7dd3fc', metal: true, accent: '#0c4a6e', seat: '#082f49', stripe: '#ffffff', turbo: true }, stats: { engine: 2, speed: 1.4, turn: 1.2, grip: 1.2 } },
   // ---- LUXE: big-ticket items that are always in the shop. Save up! ----
   { id: 's_diamond', type: 'skis', name: 'Diamond Skis', rarity: 'exotic', always: true, luxe: true, price: 25000, desc: 'Cut from one giant diamond. Probably.', look: { base: '#dbeafe', pat: 'diamond', c1: '#ffffff', c2: '#93c5fd', glow: true, metal: true } },
   { id: 't_cosmos', type: 'trail', name: 'Cosmos Trail', rarity: 'exotic', always: true, luxe: true, price: 35000, desc: 'Leave a little universe behind you.', look: { kind: 'stars', colors: ['#a855f7', '#22d3ee', '#f0abfc', '#ffffff'] } },
@@ -256,7 +259,7 @@ const ITEMS = [
   { id: 'b_plasma', type: 'blaster', name: 'Plasma Cannon', rarity: 'exotic', always: true, luxe: true, price: 100000, desc: 'Starts you with a snow cannon every run.', look: { style: 'cannon', body: '#1e1b4b', pat: 'galaxy', accent: '#22d3ee', glow: '#a855f7', bolt: '#f0abfc', shot: 'bolt', gun: 'cannon' } },
   { id: 'o_galaxyking', type: 'outfit', name: 'Galaxy King', rarity: 'exotic', always: true, luxe: true, price: 150000, desc: 'The whole galaxy, tailored to fit.',
     look: { jacket: '#1b0f3a', jacketPat: 'galaxy', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffcc33', helmet: '#1b0f3a', helmetPat: 'galaxy', lens: '#f0abfc', mirror: true, gaiter: '#120a28', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#7c3aed' } },
-  { id: 'r_goldmobile', type: 'ride', name: 'Golden Snowmobile', rarity: 'exotic', always: true, luxe: true, price: 200000, desc: 'Solid gold, full throttle. Rides like a Snowmobile.', look: { kind: 'snowmobile', body: '#ffd34d', metal: true, accent: '#3b2600', seat: '#1c1917', stripe: '#ffffff' } },
+  { id: 'r_goldmobile', type: 'ride', name: 'Golden Snowmobile', rarity: 'exotic', always: true, luxe: true, price: 200000, desc: 'Solid gold with 2x the engine of a Snowmobile.', look: { kind: 'snowmobile', body: '#ffd34d', metal: true, accent: '#3b2600', seat: '#1c1917', stripe: '#ffffff', turbo: true }, stats: { engine: 2, speed: 1.4, turn: 1.2, grip: 1.2 } },
   { id: 'o_icedragon', type: 'outfit', name: 'Ice Dragon', rarity: 'exotic', always: true, luxe: true, price: 300000, desc: 'Horns, a cape and a very cold attitude.',
     look: { jacket: '#a5f3fc', jacketPat: 'crystal', pat2: '#0e7490', pat3: '#ecfeff', pants: '#155e75', gloves: '#ecfeff', helmet: '#cffafe', helmetMetal: true, lens: '#0ea5e9', mirror: true, gaiter: '#083344', boots: '#ecfeff', glow: true, extras: ['horns', 'cape'], cape: '#0891b2' } },
   { id: 'o_goldrush', type: 'outfit', name: 'Gold Rush', rarity: 'exotic', always: true, luxe: true, price: 500000, desc: 'Head-to-toe gold. Everyone will know.',

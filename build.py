@@ -91,6 +91,14 @@ for (const i of out.ITEMS) {
 for (const i of out.ITEMS) {
   if (i.price !== undefined && !(typeof i.price === 'number' && i.price >= 0)) stop('Item "' + i.name + '" has price "' + i.price + '". Use a plain number like 40000.');
   if (i.type === 'ride' && (!i.look || !out.RIDES[i.look.kind])) stop('Ride "' + i.name + '" has kind "' + (i.look && i.look.kind) + '". Use one of: ' + Object.keys(out.RIDES).join(', ') + '.');
+  if (i.stats !== undefined) {
+    const keys = ['speed', 'engine', 'turn', 'grip', 'jump', 'spin'];
+    if (i.type !== 'ride' || typeof i.stats !== 'object' || !i.stats) stop('Item "' + i.name + '" has stats, but only rides can have stats: { engine: 2, speed: 1.4 }.');
+    for (const [k, v] of Object.entries(i.stats)) {
+      if (!keys.includes(k)) stop('Ride "' + i.name + '" has stats.' + k + '. Use any of: ' + keys.join(', ') + '.');
+      if (!(typeof v === 'number' && v > 0 && v <= 10)) stop('Ride "' + i.name + '" has stats.' + k + ' = ' + JSON.stringify(v) + '. Use a number like 2 (twice as much) or 1.4.');
+    }
+  }
 }
 for (const [k, v] of Object.entries(out.ADMINS || {})) {
   if (typeof v !== 'string' || !/^([0-9a-fA-F]{64})?$/.test(v.trim())) stop('Admin ' + k + ' in game-settings.js has "' + v + '". Paste the whole PLAYER ID from the account screen (press COPY PLAYER ID), or leave the quotes empty.');
@@ -100,8 +108,11 @@ for (const [k, v] of Object.entries(out.CREATOR_CODES || {})) {
 }
 for (const i of out.ITEMS) if (i.type === 'blaster' && i.look && i.look.gun && !out.GUNS[i.look.gun]) stop('Blaster "' + i.name + '" has gun "' + i.look.gun + '". Use one of: ' + Object.keys(out.GUNS).join(', ') + '.');
 for (const [k, v] of Object.entries(out.SETTINGS)) {
-  if (typeof v !== 'number' || !isFinite(v)) stop('In game-settings.js, ' + k + ' has to be a number (it is ' + JSON.stringify(v) + ').');
+  const num = (x) => typeof x === 'number' && isFinite(x);
+  if (Array.isArray(v)) { if (!v.length || !v.every(num)) stop('In game-settings.js, ' + k + ' has to be a list of numbers like [1000, 750, 500] (it is ' + JSON.stringify(v) + ').'); }
+  else if (!num(v)) stop('In game-settings.js, ' + k + ' has to be a number (it is ' + JSON.stringify(v) + ').');
 }
+if (out.SETTINGS.raceLaps < 1 || out.SETTINGS.raceLaps > 9) stop('In game-settings.js, raceLaps has to be between 1 and 9.');
 const items = out.ITEMS.map((i) => ({ id: i.id, name: i.name, rarity: i.rarity, type: i.type, price: out.itemPrice(i), holiday: !!i.holiday, def: !!i.def, always: !!i.always, luxe: !!i.luxe, exclusive: !!i.exclusive, pass: !!i.pass }));
 process.stdout.write(JSON.stringify({ settings: out.SETTINGS, items }));
 """
@@ -176,7 +187,13 @@ shutil.copy(THREE_JS, f'{OUT}/play/three.module.min.js')
 
 # Homepage: fill in {{settings.x}}, {{itemCount}} and the site address
 home = read('homepage/index.html')
-home = re.sub(r'\{\{settings\.(\w+)\}\}', lambda m: f"{DATA['settings'].get(m.group(1), ''):,}" if isinstance(DATA['settings'].get(m.group(1)), (int, float)) else str(DATA['settings'].get(m.group(1), '')), home)
+def setting_text(m):
+    v = DATA['settings'].get(m.group(1), '')
+    if isinstance(v, list) and m.group(2) is not None:
+        v = v[int(m.group(2))] if int(m.group(2)) < len(v) else ''
+    return f'{v:,}' if isinstance(v, (int, float)) else str(v)
+# {{settings.x}} = a setting, {{settings.x.0}} = the first number in a list setting
+home = re.sub(r'\{\{settings\.(\w+)(?:\.(\d+))?\}\}', setting_text, home)
 home = home.replace('{{itemCount}}', str(len(DATA['items'])))
 home = home.replace('{{SITE_URL}}', SITE_URL)
 canonical = f'<link rel="canonical" href="{SITE_URL}">\n<meta property="og:url" content="{SITE_URL}">' if SITE_URL else ''
