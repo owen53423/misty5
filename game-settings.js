@@ -63,5 +63,5 @@ const CREATOR_CODES = {
 // with the same username and a different password. To turn it on: log in, open
 // the account screen, press COPY PLAYER ID and paste it between the quotes.
 const ADMINS = {
-  owenisthebest: '',
+  owenisthebest: 'bcdd6bf13170c30cda8d18d796e53508aef9bc3c526d14e04b879ded653b31d6',
 };
