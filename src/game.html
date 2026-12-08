@@ -308,6 +308,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 /* ---- new: ultra rarity, vault, creator code ---- */
 :root{--c-ultra:#ffffff}
 .r-ultra{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 26px rgba(125,211,252,.55)}
+.r-exotic{border-color:#f0abfc;box-shadow:0 0 18px rgba(240,171,252,.35)}.r-exotic .bg{background:radial-gradient(circle at 50% 30%,#fdf4ff 0%,#e879f9 32%,#6d28d9 70%,#1e1b4b 100%)}
+.luxe-title{color:#f5d0fe}
 .r-ultra .bg{background:conic-gradient(from 0deg,#7dd3fc,#f0abfc,#fde68a,#86efac,#7dd3fc);animation:ultraHue 5s linear infinite}
 @keyframes ultraHue{to{filter:hue-rotate(360deg)}}
 .vault{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
@@ -563,7 +565,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
           <div id="ch-daily"></div>
         </div>
         <div class="panel">
-          <div class="panel-title">MILESTONES</div>
+          <div class="panel-title">TROPHIES</div>
           <div id="ch-miles"></div>
         </div>
       </div>
@@ -582,6 +584,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       <div class="shop-grid vault" id="shop-vault"></div>
       <div class="sec-title">RIDES <small>ALWAYS IN STOCK · SWAP YOUR SKIS</small></div>
       <div class="shop-grid" id="shop-rides"></div>
+      <div class="sec-title luxe-title">LUXE <small>ALWAYS IN STOCK · EXOTIC · SAVE UP FOR THESE</small></div>
+      <div class="shop-grid" id="shop-luxe"></div>
       <div class="sec-title">FEATURED <small>TODAY ONLY</small></div>
       <div class="shop-feat" id="shop-feat"></div>
       <div class="winter" id="shop-winter-wrap">

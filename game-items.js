@@ -8,11 +8,15 @@
 //  Fields
 //    id      unique, starts with o_ (outfit) s_ (skis) t_ (trail) h_ (hat) b_ (blaster) r_ (ride)
 //    type    'outfit' | 'skis' | 'trail' | 'hat' | 'blaster' | 'ride'
-//    rarity  'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'ultra'
+//    rarity  'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'exotic' | 'ultra'
 //    def     true = every new player owns it (the free starter items)
 //    holiday true = only in the December "Winter Mist" section
 //    always  true = always in the Item Shop (rides go in the RIDES section, the rest in THE VAULT)
 //    price   an exact price in Mist Money (leave it out and the rarity decides)
+//    luxe    true = always in the shop's LUXE section (big-ticket items to save up for)
+//    trophy  true = never sold; a trophy in Challenges unlocks it (see MILESTONES in src/60_save.js)
+//    luxe    true = always in the shop's LUXE section (big-ticket items to save up for)
+//    trophy  true = never sold; a trophy in Challenges unlocks it (see MILESTONES in src/60_save.js)
 //    exclusive true = never sold; you only get it from a Mist Token
 //    pass    true = never sold; it's a Battle Pass reward (see src/62_pass.js)
 //    codeOnly true = never sold; a creator code unlocks it (see CREATOR_CODES in game-settings.js)
@@ -48,7 +52,9 @@ const RARITY = {
   epic:      { name: 'EPIC',      price: 1500, order: 3 },
   legendary: { name: 'LEGENDARY', price: 2200, order: 4 },
   mythic:    { name: 'MISTY',     price: 3000, order: 5 },
-  ultra:     { name: 'ULTRA RARE', price: 1000000, order: 6 },
+  exotic:    { name: 'EXOTIC',    price: 50000, order: 6 },
+  exotic:    { name: 'EXOTIC',    price: 50000, order: 6 },
+  ultra:     { name: 'ULTRA RARE', price: 1000000, order: 7 },
 };
 const TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER', ride: 'RIDE' };
 const TYPE_MULT = { outfit: 1, skis: 0.6, trail: 0.7, hat: 0.5, blaster: 0.8, ride: 4 };
@@ -240,4 +246,24 @@ const ITEMS = [
   { id: 'r_sled', type: 'ride', name: 'Racing Sled', rarity: 'rare', always: true, price: 5000, desc: 'Sit down and send it. Super fast in a straight line.', look: { kind: 'sled', body: '#dc2626', rail: '#cbd5e1', rope: '#facc15' } },
   { id: 'r_snowboard', type: 'ride', name: 'Snowboard', rarity: 'epic', always: true, price: 10000, desc: 'Ride sideways like a pro. Spins a little faster than skis.', look: { kind: 'snowboard', base: '#0ea5e9', pat: 'bolt', c1: '#ffffff', c2: '#facc15' } },
   { id: 'r_snowmobile', type: 'ride', name: 'Snowmobile', rarity: 'legendary', always: true, price: 40000, desc: 'Engine power: keeps going on flat snow and tops out way faster than skis.', look: { kind: 'snowmobile', body: '#e11d48', accent: '#111827', seat: '#1f2937', stripe: '#fbbf24' } },
+  // ---- LUXE: big-ticket items that are always in the shop. Save up! ----
+  { id: 's_diamond', type: 'skis', name: 'Diamond Skis', rarity: 'exotic', always: true, luxe: true, price: 25000, desc: 'Cut from one giant diamond. Probably.', look: { base: '#dbeafe', pat: 'diamond', c1: '#ffffff', c2: '#93c5fd', glow: true, metal: true } },
+  { id: 't_cosmos', type: 'trail', name: 'Cosmos Trail', rarity: 'exotic', always: true, luxe: true, price: 35000, desc: 'Leave a little universe behind you.', look: { kind: 'stars', colors: ['#a855f7', '#22d3ee', '#f0abfc', '#ffffff'] } },
+  { id: 'h_galaxycrown', type: 'hat', name: 'Galaxy Crown', rarity: 'exotic', always: true, luxe: true, price: 50000, desc: 'For rulers of the whole night sky.', look: { kind: 'crown', c1: '#a78bfa' } },
+  { id: 'r_galaxyboard', type: 'ride', name: 'Galaxy Snowboard', rarity: 'exotic', always: true, luxe: true, price: 60000, desc: 'A glowing board with the stars inside. Rides like a Snowboard.', look: { kind: 'snowboard', base: '#1e1b4b', pat: 'galaxy', c1: '#a855f7', c2: '#22d3ee', glow: true } },
+  { id: 'o_frostphoenix', type: 'outfit', name: 'Frost Phoenix', rarity: 'exotic', always: true, luxe: true, price: 75000, desc: 'Rises from every wipeout, colder than before.',
+    look: { jacket: '#e0f2fe', jacketPat: 'crystal', pat2: '#38bdf8', pat3: '#ffffff', pants: '#0c4a6e', gloves: '#bae6fd', helmet: '#bae6fd', helmetMetal: true, lens: '#22d3ee', mirror: true, gaiter: '#082f49', boots: '#e0f2fe', glow: true, extras: ['cape'], cape: '#38bdf8' } },
+  { id: 'b_plasma', type: 'blaster', name: 'Plasma Cannon', rarity: 'exotic', always: true, luxe: true, price: 100000, desc: 'Starts you with a snow cannon every run.', look: { style: 'cannon', body: '#1e1b4b', pat: 'galaxy', accent: '#22d3ee', glow: '#a855f7', bolt: '#f0abfc', shot: 'bolt', gun: 'cannon' } },
+  { id: 'o_galaxyking', type: 'outfit', name: 'Galaxy King', rarity: 'exotic', always: true, luxe: true, price: 150000, desc: 'The whole galaxy, tailored to fit.',
+    look: { jacket: '#1b0f3a', jacketPat: 'galaxy', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffcc33', helmet: '#1b0f3a', helmetPat: 'galaxy', lens: '#f0abfc', mirror: true, gaiter: '#120a28', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#7c3aed' } },
+  { id: 'r_goldmobile', type: 'ride', name: 'Golden Snowmobile', rarity: 'exotic', always: true, luxe: true, price: 200000, desc: 'Solid gold, full throttle. Rides like a Snowmobile.', look: { kind: 'snowmobile', body: '#ffd34d', metal: true, accent: '#3b2600', seat: '#1c1917', stripe: '#ffffff' } },
+  { id: 'o_icedragon', type: 'outfit', name: 'Ice Dragon', rarity: 'exotic', always: true, luxe: true, price: 300000, desc: 'Horns, a cape and a very cold attitude.',
+    look: { jacket: '#a5f3fc', jacketPat: 'crystal', pat2: '#0e7490', pat3: '#ecfeff', pants: '#155e75', gloves: '#ecfeff', helmet: '#cffafe', helmetMetal: true, lens: '#0ea5e9', mirror: true, gaiter: '#083344', boots: '#ecfeff', glow: true, extras: ['horns', 'cape'], cape: '#0891b2' } },
+  { id: 'o_goldrush', type: 'outfit', name: 'Gold Rush', rarity: 'exotic', always: true, luxe: true, price: 500000, desc: 'Head-to-toe gold. Everyone will know.',
+    look: { jacket: '#ffcc33', jacketPat: 'gold', pants: '#ffcc33', pantsPat: 'gold', gloves: '#ffdd66', helmet: '#ffcc33', helmetPat: 'gold', helmetMetal: true, lens: '#7c2d12', mirror: true, gaiter: '#3b2600', boots: '#ffcc33', glow: true, metal: true, extras: ['cape'], cape: '#f59e0b' } },
+  // ---- Trophy rewards (Challenges → Trophies, never sold) ----
+  { id: 'o_legend', type: 'outfit', name: 'Misty Legend', rarity: 'mythic', exclusive: true, trophy: true, desc: 'Trophy: land 100 MISTY 5s.',
+    look: { jacket: '#0f766e', jacketPat: 'iridescent', pants: '#134e4a', gloves: '#ffcc33', helmet: '#ffcc33', helmetMetal: true, lens: '#22d3ee', mirror: true, gaiter: '#042f2e', boots: '#ffcc33', glow: true, extras: ['cape'], cape: '#14b8a6' } },
+  { id: 'h_trophy', type: 'hat', name: 'Trophy Crown', rarity: 'mythic', exclusive: true, trophy: true, desc: 'Trophy: own 75 items.', look: { kind: 'crown', c1: '#fbbf24' } },
+  { id: 'b_champion', type: 'blaster', name: 'Champion Blaster', rarity: 'mythic', exclusive: true, trophy: true, desc: 'Trophy: win 25 battles. Starts you with a rapid blaster.', look: { style: 'blaster', body: '#fbbf24', pat: 'gold', accent: '#7c2d12', glow: '#fde68a', bolt: '#fde68a', shot: 'bolt', gun: 'rapid' } },
 ];

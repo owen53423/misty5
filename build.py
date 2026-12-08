@@ -102,7 +102,7 @@ for (const i of out.ITEMS) if (i.type === 'blaster' && i.look && i.look.gun && !
 for (const [k, v] of Object.entries(out.SETTINGS)) {
   if (typeof v !== 'number' || !isFinite(v)) stop('In game-settings.js, ' + k + ' has to be a number (it is ' + JSON.stringify(v) + ').');
 }
-const items = out.ITEMS.map((i) => ({ id: i.id, name: i.name, rarity: i.rarity, type: i.type, price: out.itemPrice(i), holiday: !!i.holiday, def: !!i.def, always: !!i.always, exclusive: !!i.exclusive, pass: !!i.pass }));
+const items = out.ITEMS.map((i) => ({ id: i.id, name: i.name, rarity: i.rarity, type: i.type, price: out.itemPrice(i), holiday: !!i.holiday, def: !!i.def, always: !!i.always, luxe: !!i.luxe, exclusive: !!i.exclusive, pass: !!i.pass }));
 process.stdout.write(JSON.stringify({ settings: out.SETTINGS, items }));
 """
 res = subprocess.run(['node', '-e', EXPORT], capture_output=True, text=True)

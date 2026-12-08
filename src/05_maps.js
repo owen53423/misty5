@@ -25,7 +25,7 @@ const MAPS = {
     backdrop: [{ seed: 3, base: 300, amp: 600 }, { seed: 9, base: 430, amp: 780 }],
   },
   rose: {
-    id: 'rose', name: 'MT. ROSE', sub: 'Lake Tahoe, Nevada',
+    id: 'rose', name: 'MT. ROSE', sub: 'Lake Tahoe · harder the farther you go',
     seed: 9700,
     zoneNames: { powder: 'UPPER LAKEVIEW', park: 'PONDO PARK', forest: 'PONDEROSA', moguls: 'NORTHWEST', canyon: 'THE CHUTES' },
     seq0: ['powder', 'park', 'forest', 'canyon', 'moguls', 'powder', 'park', 'canyon'],
@@ -36,6 +36,9 @@ const MAPS = {
     trees: { powder: 0.35, park: 0.7, forest: 1.25, moguls: 0.8, canyon: 0.55, sides: 0.8 },
     rocks: 1.7,                // granite everywhere up high
     lake: { depth: 330 },      // Lake Tahoe, far below the runs
+    // more trees and rocks the farther you go: normal at 500 m, full at 6 km (see dangerBonus in game-settings.js)
+    // trees = more trees where there already are some, treeAdd = extra trees anywhere on the run (1.06 = +6% of spots)
+    ramp: { start: 500, full: 6000, trees: 2.2, rocks: 3, treeAdd: 1.06 },
     start: ['MT. ROSE · DROP IN', '9,700 FT'],
     archSmall: 'MT. ROSE',
     archNames: ['UPPER LAKEVIEW', 'PONDEROSA', 'MINETRAIN', 'CHAOS', 'NIGHTMARE', 'AROUND THE WORLD', 'NORTHWEST'],

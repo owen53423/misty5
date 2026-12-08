@@ -166,7 +166,7 @@ const UI = {
     document.querySelectorAll('#maps .chip').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the map'); return; }
-      if (applyMap(b.dataset.map)) { this.toast(MAP.name, MAP.sub); Net.sendLobby(); }
+      if (applyMap(b.dataset.map)) { this.toast(MAP.name, MAP.sub + (MAP.ramp ? ', up to ' + SETTINGS.dangerBonusMax + 'x Mist Money' : '')); Net.sendLobby(); }
       this.refreshMaps();
     }));
     document.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => {
@@ -402,6 +402,7 @@ const UI = {
     $('shop-earn').textContent = 'Ski far (1 per ' + S.metresPerMistMoney + ' m) · Grab Mist orbs (' + S.mistMoneyPerOrb + ' each) · Land tricks (score ÷ ' + S.trickPointsPerMistMoney + ') · Pass checkpoints (' + S.mistMoneyPerCheckpoint + ' per km) · Finish daily challenges and milestones.';
     fill('shop-vault', sh.vault, true);
     fill('shop-rides', sh.rides, true);
+    fill('shop-luxe', sh.luxe, true);
     this.show('shop-vault', sh.vault.length > 0);
     this.refreshCreator();
     fill('shop-feat', sh.featured, true);
@@ -441,13 +442,13 @@ const UI = {
     const owned = save.owned.includes(it.id), price = itemPrice(it);
     const pr = $('modal-price'); pr.innerHTML = '';
     const notSold = !owned && (it.pass || it.exclusive);
-    if (notSold) pr.appendChild(document.createTextNode(it.pass ? 'BATTLE PASS REWARD' : it.codeOnly ? 'CREATOR CODE REWARD' : 'MIST TOKEN REWARD'));
+    if (notSold) pr.appendChild(document.createTextNode(it.pass ? 'BATTLE PASS REWARD' : it.codeOnly ? 'CREATOR CODE REWARD' : it.trophy ? 'TROPHY REWARD' : 'MIST TOKEN REWARD'));
     else { pr.appendChild(el('i', 'mm-ico')); pr.appendChild(document.createTextNode(owned ? 'OWNED' : fmt(price))); }
     const b = $('modal-buy');
     const equipped = save.equip[it.type] === it.id;
     b.firstElementChild.textContent = notSold ? 'NOT FOR SALE' : owned ? (equipped ? 'EQUIPPED' : 'EQUIP') : 'PURCHASE';
     b.disabled = (owned && equipped) || notSold;
-    if (notSold) { $('modal-note').textContent = it.pass ? 'Unlock it by levelling up the Battle Pass.' : it.codeOnly ? 'Enter the right creator code in the Item Shop to unlock it.' : 'Find a Mist Token on the mountain to unlock it. 1 in ' + fmt(SETTINGS.mistTokenChance) + ' orbs is one.'; return; }
+    if (notSold) { $('modal-note').textContent = it.pass ? 'Unlock it by levelling up the Battle Pass.' : it.codeOnly ? 'Enter the right creator code in the Item Shop to unlock it.' : it.trophy ? 'Earn it in Challenges → Trophies.' : 'Find a Mist Token on the mountain to unlock it. 1 in ' + fmt(SETTINGS.mistTokenChance) + ' orbs is one.'; return; }
     $('modal-note').textContent = !owned && save.mm < price ? 'Need ' + fmt(price - save.mm) + ' more Mist Money. Ski, trick and grab orbs to earn it!' : '';
   },
   closeModal() {
@@ -491,7 +492,7 @@ const UI = {
     const d = $('ch-daily'); d.innerHTML = '';
     for (const id of save.daily.ids) { const c = CH[id]; d.appendChild(this.chRow(c.text, save.daily.prog[id] || 0, c.target, c.reward, !!save.daily.done[id])); }
     const m = $('ch-miles'); m.innerHTML = '';
-    for (const ms of MILESTONES) m.appendChild(this.chRow(ms.text, milestoneValue(ms), ms.target, ms.reward, !!save.milestones[ms.id]));
+    for (const ms of MILESTONES) m.appendChild(this.chRow(ms.text + (ms.item && ITEM[ms.item] ? ' + ' + ITEM[ms.item].name : ''), milestoneValue(ms), ms.target, ms.reward, !!save.milestones[ms.id]));
     const left = msToMidnight();
     $('ch-timer').textContent = 'NEW IN ' + Math.floor(left / 3600000) + 'H ' + Math.floor(left / 60000) % 60 + 'M';
   },
@@ -683,15 +684,17 @@ const UI = {
     const d = PassSys.data(), per = PassSys.perTier(), tier = PassSys.tier(), max = PASS.tiers.length;
     $('bp-season').textContent = PASS.name;
     $('bp-tier').textContent = tier; $('bp-max').textContent = max;
-    const into = tier >= max ? per : d.xp - tier * per;
-    $('bp-fill').style.width = (tier >= max ? 100 : (into / per) * 100) + '%';
-    $('bp-xp').textContent = tier >= max ? 'MAXED OUT!' : fmt(Math.floor(into)) + ' / ' + fmt(per) + ' XP TO TIER ' + (tier + 1);
+    const maxed = tier >= max, into = maxed ? (d.xp - max * per) % per : d.xp - tier * per;
+    $('bp-fill').style.width = (into / per) * 100 + '%';
+    $('bp-xp').textContent = maxed
+      ? 'MAXED OUT! BONUS TIERS: ' + PassSys.bonusTiers() + ' · ' + fmt(Math.floor(into)) + ' / ' + fmt(per) + ' XP TO THE NEXT (+' + fmt(SETTINGS.bonusTierMistMoney) + ')'
+      : fmt(Math.floor(into)) + ' / ' + fmt(per) + ' XP TO TIER ' + (tier + 1);
     const b = $('bp-buy'), bt = $('bp-buy-t');
     bt.innerHTML = '';
     if (d.owned) { bt.textContent = 'OWNED ✓'; b.disabled = true; b.classList.add('ghost'); }
     else { bt.append('BUY · '); bt.appendChild(el('i', 'mm-ico')); bt.append(' ' + fmt(SETTINGS.battlePassPrice)); b.disabled = false; b.classList.remove('ghost'); }
     this.passConfirm = false;
-    $('bp-note').textContent = d.owned ? 'You own the pass! Every tier you reach unlocks its reward automatically.'
+    $('bp-note').textContent = d.owned ? 'You own the pass! Every tier you reach unlocks its reward automatically. After tier ' + max + ', every ' + fmt(per) + ' XP is a bonus tier worth ' + fmt(SETTINGS.bonusTierMistMoney) + ' Mist Money.'
       : 'Earn XP every run: distance, tricks, orbs, popping balloons, freezing the Yeti and finishing challenges. Buy the pass to unlock every tier you reach, even the ones you already passed.';
     const g = $('bp-grid'); g.innerHTML = '';
     PASS.tiers.forEach((rw, i) => {

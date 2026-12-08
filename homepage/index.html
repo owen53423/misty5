@@ -147,6 +147,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .shop-feat .card .nm{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}#snow{display:none}}
+.r-exotic{border-color:#f0abfc!important;box-shadow:0 0 18px rgba(240,171,252,.35)}.r-exotic .bg{background:radial-gradient(circle at 50% 30%,#fdf4ff 0%,#e879f9 32%,#6d28d9 70%,#1e1b4b 100%)!important}
 .r-ultra{border-color:#fff!important;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 26px rgba(125,211,252,.55)}.r-ultra .bg{background:conic-gradient(from 0deg,#7dd3fc,#f0abfc,#fde68a,#86efac,#7dd3fc)!important}
 </style>
 </head>
@@ -180,7 +181,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <p class="lede">Every run is different, and the mountain never ends.</p>
     <div class="feat-grid">
       <article class="feat"><img src="assets/shot-battle.jpg" alt="Battle mode on the Shred Park map with a mystery box" loading="lazy" width="1200" height="750"><div><h3>NEW: BATTLE MODE</h3><p>Blast other skiers for {{settings.battleSeconds}} seconds and finish with the most knockouts. Play bots on your own or your friends in a party. Ski through ? boxes for a sniper, shotgun, snow cannon and more.</p></div></article>
-      <article class="feat"><img src="assets/shot-rose.jpg" alt="Skiing Mt. Rose with Lake Tahoe below" loading="lazy" width="1200" height="750"><div><h3>3 MAPS</h3><p>Misty Peak, the new Shred Park packed with rails, boxes and big-air jumps, and a fan-made Mt. Rose with Lake Tahoe far below and The Chutes, the steepest drop in the game. Every map works in a party.</p></div></article>
+      <article class="feat"><img src="assets/shot-rose.jpg" alt="Skiing Mt. Rose with Lake Tahoe below" loading="lazy" width="1200" height="750"><div><h3>3 MAPS</h3><p>Misty Peak, the new Shred Park packed with rails, boxes and big-air jumps, and a fan-made Mt. Rose with Lake Tahoe far below and The Chutes, the steepest drop in the game. Mt. Rose gets harder the farther you go, and pays up to {{settings.dangerBonusMax}}x Mist Money for it. Every map works in a party.</p></div></article>
       <article class="feat"><img src="assets/shot-yeti.jpg" alt="The Yeti chasing a skier down the mountain" loading="lazy" width="1200" height="750"><div><h3>THE YETI IS COMING</h3><p>At {{settings.yetiWakesAt}} m the Yeti wakes up and follows your exact line. Every crash lets it catch up, but a blast from your blaster freezes it. How far can you get before it grabs you?</p></div></article>
       <article class="feat"><img src="assets/shot-misty.jpg" alt="Landing a Misty 5 at golden hour" loading="lazy" width="1200" height="750"><div><h3>LAND THE MISTY 5</h3><p>Front flip plus a 540 spin. Mix spins, flips, grabs and rail slides, and chain them into combos up to ×10.</p></div></article>
       <article class="feat"><img src="assets/shot-zones.jpg" alt="Skiing through the endless mountain" loading="lazy" width="1200" height="750"><div><h3>AN ENDLESS MOUNTAIN</h3><p>Powder Fields, Terrain Park, Pine Forest, Mogul Alley and Misty Canyon, with boost rings, Mist orbs, balloons to blast and a checkpoint every kilometre. One orb in 100,000 is a secret Mist Token.</p></div></article>
@@ -199,6 +200,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <div class="shop-grid" id="shop-vault"></div>
     <div class="sub">RIDES · ALWAYS IN STOCK</div>
     <div class="shop-grid" id="shop-rides"></div>
+    <div class="sub">LUXE · EXOTIC · SAVE UP FOR THESE</div>
+    <div class="shop-grid" id="shop-luxe"></div>
     <div class="sub">FEATURED</div>
     <div class="shop-feat" id="shop-feat"></div>
     <div id="winter-wrap" class="hidden"><div class="sub">WINTER MIST</div><div class="shop-grid" id="shop-winter"></div></div>
@@ -281,7 +284,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 (function () {
   // ---------- live item shop (same rotation as the game) ----------
   var RARITY = { common: { name: 'COMMON', price: 300, order: 0 }, uncommon: { name: 'UNCOMMON', price: 600, order: 1 }, rare: { name: 'RARE', price: 1000, order: 2 }, epic: { name: 'EPIC', price: 1500, order: 3 }, legendary: { name: 'LEGENDARY', price: 2200, order: 4 }, mythic: { name: 'MISTY', price: 3000, order: 5 } };
-  RARITY.ultra = { name: 'ULTRA RARE', price: 1000000, order: 6 };
+  RARITY.exotic = { name: 'EXOTIC', price: 50000, order: 6 };
+  RARITY.ultra = { name: 'ULTRA RARE', price: 1000000, order: 7 };
   var TYPE_LABEL = { outfit: 'OUTFIT', skis: 'SKIS', trail: 'TRAIL', hat: 'HAT', blaster: 'BLASTER', ride: 'RIDE' };
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function dayIndex(d) { d = d || new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
@@ -304,8 +308,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     var winter = [];
     if (isDec) { var hol = pool.filter(function (i) { return i.holiday && featured.indexOf(i) < 0; }); while (winter.length < 4 && hol.length) winter.push(pick(hol)); }
     return { featured: featured, daily: daily, winter: winter,
-      vault: ITEMS.filter(function (i) { return i.always && i.type !== 'ride'; }),
-      rides: ITEMS.filter(function (i) { return i.always && i.type === 'ride'; }).sort(function (a, b) { return a.price - b.price; }) };
+      vault: ITEMS.filter(function (i) { return i.always && !i.luxe && i.type !== 'ride'; }),
+      rides: ITEMS.filter(function (i) { return i.always && !i.luxe && i.type === 'ride'; }).sort(function (a, b) { return a.price - b.price; }),
+      luxe: ITEMS.filter(function (i) { return i.luxe; }).sort(function (a, b) { return a.price - b.price; }) };
   }
   function card(it) {
     var c = document.createElement('a'); c.className = 'card r-' + it.rarity; c.href = 'play/';
@@ -325,7 +330,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     if (!ITEMS) return;
     shopDay = dayIndex();
     var sh = shopFor(ITEMS, shopDay);
-    fill('shop-vault', sh.vault); fill('shop-rides', sh.rides); fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
+    fill('shop-vault', sh.vault); fill('shop-rides', sh.rides); fill('shop-luxe', sh.luxe); fill('shop-feat', sh.featured); fill('shop-daily', sh.daily); fill('shop-winter', sh.winter);
     document.getElementById('winter-wrap').classList.toggle('hidden', !sh.winter.length);
   }
   function tick() {

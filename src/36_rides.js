@@ -11,7 +11,7 @@ function rideMesh(g, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
 }
 
 function buildSnowmobile(g, L) {
-  const body = stdMat(L.body || '#e11d48', { roughness: 0.28, metalness: 0.25 });
+  const body = stdMat(L.body || '#e11d48', L.metal ? { roughness: 0.25, metalness: 0.5, emissive: new THREE.Color(L.body).multiplyScalar(0.12) } : { roughness: 0.28, metalness: 0.25 });
   const dark = stdMat(L.accent || '#111827', { roughness: 0.55 });
   const seat = stdMat(L.seat || '#1f2937', { roughness: 0.8 });
   const stripe = stdMat(L.stripe || '#fbbf24', { roughness: 0.35 });

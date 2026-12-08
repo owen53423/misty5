@@ -31,6 +31,12 @@ const SETTINGS = {
   balloonPoints: 50,            // trick points for popping a balloon
   mysteryBoxesPerZone: 5,       // mystery boxes (random guns) in every 600 m of mountain
 
+  // ---- Mt. Rose danger bonus ----
+  // Mt. Rose gets more trees and rocks the farther you go, so it pays more too:
+  // every km adds this much to your Mist Money multiplier (0.25 = +25%), up to the max.
+  dangerBonusPerKm: 0.25,
+  dangerBonusMax: 3,
+
   // ---- Battle mode ----
   battleSeconds: 150,           // how long a battle lasts (150 = 2 and a half minutes)
   battleHearts: 3,              // hearts each skier has; a pistol hit takes 1
@@ -45,6 +51,7 @@ const SETTINGS = {
   // ---- Battle Pass ----
   battlePassPrice: 50000,       // Mist Money to buy the Battle Pass
   battlePassXpPerTier: 1500,    // XP needed for each of the 20 tiers
+  bonusTierMistMoney: 1000,     // after the last tier, every extra tier of XP pays this much (pass owners)
 };
 
 // ---- Support-a-Creator codes ----

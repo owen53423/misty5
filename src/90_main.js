@@ -112,12 +112,20 @@ function randomPresetKey() { let r = Math.random() * 100; for (const [k, w] of R
 function randomPreset() { return PRESETS[randomPresetKey()]; }
 function runEarnings(r) {
   const S = SETTINGS;
-  return {
+  const e = {
     dist: Math.floor(r.dist / Math.max(1, S.metresPerMistMoney)),
     orbs: r.orbs * S.mistMoneyPerOrb,
     tricks: Math.floor(r.score / Math.max(1, S.trickPointsPerMistMoney)),
     ck: r.checkpoints * S.mistMoneyPerCheckpoint,
   };
+  // Mt. Rose danger bonus: the farther you get, the more everything pays
+  e.mult = dangerBonus(r.dist);
+  e.bonus = Math.round((e.dist + e.orbs + e.tricks + e.ck) * (e.mult - 1));
+  return e;
+}
+function dangerBonus(dist) {
+  if (!MAP.ramp) return 1;
+  return Math.min(SETTINGS.dangerBonusMax, 1 + Math.floor(dist / 1000) * SETTINGS.dangerBonusPerKm);
 }
 const CH_FIELD = { elims: 'elims', boxes: 'boxes', balloons: 'balloons', stuns: 'stuns', runDist: 'dist', orbs: 'orbs', backflips: 'backflips', frontflips: 'frontflips', bigspin: 'bigspin', misty5: 'misty5', grind: 'grind', rings: 'rings', speed: 'speedKmh', combo: 'maxCombo', grabs: 'grabs', yetiTime: 'yetiTime', tricks: 'tricks' };
 
@@ -365,8 +373,10 @@ const Game = {
       if (save.milestones[m.id]) continue;
       if (milestoneValue(m) >= m.target) {
         save.milestones[m.id] = true; save.mm += m.reward; save.lifetimeMM += m.reward;
-        out.push(['Milestone: ' + m.text, '', m.reward]);
-        if (!silent) UI.toast('MILESTONE', m.text + '  +' + m.reward);
+        const it = m.item && ITEM[m.item];
+        if (it && !save.owned.includes(it.id)) save.owned.push(it.id);
+        out.push(['Trophy: ' + m.text + (it ? ' + ' + it.name : ''), '', m.reward]);
+        if (!silent) UI.toast('TROPHY', m.text + '  +' + fmt(m.reward) + (it ? ' + ' + it.name : ''));
       }
     }
     return out;
@@ -393,6 +403,7 @@ const Game = {
     if (r.orbs || !battle) lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
     if (r.score || !battle) lines.push(['Trick score', fmt(r.score), mmTricks]);
     if (r.checkpoints) lines.push(['Checkpoints', r.checkpoints, mmCk]);
+    if (E.bonus > 0) lines.push([MAP.name + ' danger bonus', '×' + E.mult, E.bonus]);
     const ch = this.finalizeChallenges();
     const prevBest = mode === 'free' ? save.best.free : battle ? save.best.battle : save.best.yeti;
     const newBest = battle ? r.elims > prevBest && r.elims > 0 : r.dist > prevBest && r.dist > 100;
@@ -403,7 +414,7 @@ const Game = {
     save.best.score = Math.max(save.best.score, r.score);
     save.best.speed = Math.max(save.best.speed, r.maxSpeed * 3.6);
     save.stats.runs++; save.stats.misty5 += r.misty5; save.stats.tricks += r.tricks; save.stats.distance += r.dist; save.stats.orbs += r.orbs;
-    let total = mmDist + mmOrbs + mmTricks + mmCk + mmBattle;
+    let total = mmDist + mmOrbs + mmTricks + mmCk + mmBattle + E.bonus;
     if (r.tokens) { const tk = SETTINGS.mistTokenReward * r.tokens; lines.push(['MIST TOKEN', r.tokens > 1 ? r.tokens + ' found!' : '1 in ' + fmt(SETTINGS.mistTokenChance), tk]); total += tk; }
     for (const c of ch) { lines.push(c); total += c[2]; }
     save.mm += total; save.lifetimeMM += total;
@@ -490,7 +501,8 @@ const Game = {
     if (s >= r.nextCk) {
       const km = Math.round(r.nextCk / 1000);
       r.checkpoints++; r.nextCk += 1000;
-      UI.popup(km + ' KM', 'CHECKPOINT  +' + fmt(SETTINGS.mistMoneyPerCheckpoint) + ' MIST MONEY', 'info');
+      const db = dangerBonus(km * 1000);
+      UI.popup(km + ' KM', MAP.ramp && db > 1 ? 'DANGER BONUS ×' + db + ' · MORE TREES AHEAD' : 'CHECKPOINT  +' + fmt(SETTINGS.mistMoneyPerCheckpoint) + ' MIST MONEY', 'info');
       AudioSys.play('checkpoint');
     }
     if (!r.passedBest && r.best0 > 300 && r.dist > r.best0) { r.passedBest = true; UI.popup('NEW RECORD!', 'KEEP GOING', 'info'); AudioSys.play('checkpoint'); }
@@ -513,7 +525,7 @@ const Game = {
     }
     r.speedKmh = r.maxSpeed * 3.6;
     if ((Math.floor(this.time * 2) % 2) === 0) this.liveChallenges();
-    const E = runEarnings(r); r.mmLive = E.dist + E.orbs + E.tricks + E.ck;
+    const E = runEarnings(r); r.mmLive = E.dist + E.orbs + E.tricks + E.ck + E.bonus;
     // speed lines & audio
     const sf = clamp((player.speed - 22) / 18, 0, 1);
     $('fx-speed').style.opacity = (sf * 0.55 + Cam.boost * 0.4).toFixed(3);

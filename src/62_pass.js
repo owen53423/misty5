@@ -32,8 +32,16 @@ const PassSys = {
     d.xp += xp + (challengesDone || 0) * 300;
     const after = this.tier();
     const rewards = d.owned ? this.claimAll() : [];
+    // past the last tier, every extra tier of XP pays bonus Mist Money
+    const bt = this.bonusTiers(), fresh = d.owned ? bt - (d.bonus || 0) : 0;
+    if (fresh > 0) {
+      const mm = fresh * SETTINGS.bonusTierMistMoney;
+      save.mm += mm; save.lifetimeMM += mm; d.bonus = bt;
+      rewards.push({ tier: 'BONUS', text: fresh + ' bonus tier' + (fresh > 1 ? 's' : '') + ' · ' + fmt(mm) + ' Mist Money' });
+    }
     return { xp: xp + (challengesDone || 0) * 300, before, after, rewards };
   },
+  bonusTiers() { const d = this.data(), maxXp = PASS.tiers.length * this.perTier(); return Math.max(0, Math.floor((d.xp - maxXp) / this.perTier())); },
   // grant every reached tier that hasn't been given yet (only with the pass)
   claimAll() {
     const d = this.data(), out = [];

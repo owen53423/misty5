@@ -16,7 +16,7 @@ function defaultSave() {
     milestones: {},
     seenShopDay: -1, seenItems: [],
     tokens: 0, codes: [], creator: '', netName: '',
-    pass: { season: 1, owned: false, xp: 0, claimed: [] },
+    pass: { season: 1, owned: false, xp: 0, claimed: [], bonus: 0 },
     settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false },
     updatedAt: 0,
   };
@@ -44,6 +44,7 @@ function sanitizeSave(d) {
     s.pass.owned = !!d.pass.owned;
     s.pass.xp = typeof d.pass.xp === 'number' && isFinite(d.pass.xp) ? Math.max(0, d.pass.xp) : 0;
     s.pass.claimed = Array.isArray(d.pass.claimed) ? d.pass.claimed.filter((t) => typeof t === 'number') : [];
+    s.pass.bonus = typeof d.pass.bonus === 'number' && isFinite(d.pass.bonus) ? Math.max(0, Math.floor(d.pass.bonus)) : 0;
   }
   if (d.settings) {
     if (['auto', 'low', 'med', 'high'].includes(d.settings.quality)) s.settings.quality = d.settings.quality;
@@ -134,9 +135,11 @@ function shopFor(day) {
     const hol = pool.filter((i) => i.holiday && !featured.includes(i));
     while (winter.length < 4 && hol.length) winter.push(pick(hol));
   }
-  const vault = ITEMS.filter((i) => i.always && i.type !== 'ride');
-  const rides = ITEMS.filter((i) => i.always && i.type === 'ride').sort((a, b) => itemPrice(a) - itemPrice(b));
-  return { featured, daily, winter, vault, rides };
+  const byPrice = (a, b) => itemPrice(a) - itemPrice(b);
+  const vault = ITEMS.filter((i) => i.always && !i.luxe && i.type !== 'ride');
+  const rides = ITEMS.filter((i) => i.always && !i.luxe && i.type === 'ride').sort(byPrice);
+  const luxe = ITEMS.filter((i) => i.luxe).sort(byPrice);
+  return { featured, daily, winter, vault, rides, luxe };
 }
 // ---- Support-a-Creator codes (from game-settings.js) ----
 function normCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
@@ -186,6 +189,20 @@ const MILESTONES = [
   { id: 'm_10k', text: 'Reach 10 km in one run', type: 'bestDist', target: 10000, reward: 2000 },
   { id: 'm_items', text: 'Own 10 items', type: 'owned', target: 10, reward: 600 },
   { id: 'm_tricks', text: 'Land 250 tricks', type: 'lifeTricks', target: 250, reward: 1500 },
+  // long-term trophies (item = a trophy-only reward on top of the Mist Money)
+  { id: 'm_runs50', text: 'Finish 50 runs', type: 'runs', target: 50, reward: 3000 },
+  { id: 'm_dist100', text: 'Ski 100 km in total', type: 'lifeDist', target: 100000, reward: 5000 },
+  { id: 'm_15k', text: 'Reach 15 km in one run', type: 'bestDist', target: 15000, reward: 5000 },
+  { id: 'm_misty25', text: 'Land 25 MISTY 5s', type: 'misty5', target: 25, reward: 5000 },
+  { id: 'm_items40', text: 'Own 40 items', type: 'owned', target: 40, reward: 4000 },
+  { id: 'm_tricks1k', text: 'Land 1,000 tricks', type: 'lifeTricks', target: 1000, reward: 6000 },
+  { id: 'm_elims100', text: 'Knock out 100 skiers in Battle', type: 'elims', target: 100, reward: 6000 },
+  { id: 'm_boxes50', text: 'Open 50 mystery boxes', type: 'boxes', target: 50, reward: 3000 },
+  { id: 'm_wins25', text: 'Win 25 battles', type: 'wins', target: 25, reward: 10000, item: 'b_champion' },
+  { id: 'm_items75', text: 'Own 75 items', type: 'owned', target: 75, reward: 10000, item: 'h_trophy' },
+  { id: 'm_25k', text: 'Reach 25 km in one run', type: 'bestDist', target: 25000, reward: 15000 },
+  { id: 'm_dist500', text: 'Ski 500 km in total', type: 'lifeDist', target: 500000, reward: 25000 },
+  { id: 'm_misty100', text: 'Land 100 MISTY 5s', type: 'misty5', target: 100, reward: 20000, item: 'o_legend' },
 ];
 function ensureDaily() {
   const d = dayIndex();
@@ -206,6 +223,10 @@ function milestoneValue(m) {
     case 'bestDist': return Math.max(save.best.yeti, save.best.free);
     case 'owned': return save.owned.length;
     case 'lifeTricks': return save.stats.tricks;
+    case 'lifeDist': return Math.floor(save.stats.distance);
+    case 'elims': return save.stats.elims;
+    case 'wins': return save.stats.wins;
+    case 'boxes': return save.stats.boxes;
     default: return 0;
   }
 }

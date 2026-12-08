@@ -426,7 +426,7 @@ function genTrees(seg, rng) {
       const inRun = ado < w * 0.93;
       let d;
       const sideMul = MAP.trees.sides;
-      if (inRun) d = seg.k === 0 ? 0 : runTreeDensity(seg.type, c + oo, ss) * (MAP.trees[seg.type] ?? 1);
+      if (inRun) d = seg.k === 0 ? 0 : runTreeDensity(seg.type, c + oo, ss) * (MAP.trees[seg.type] ?? 1) * rampAt(ss, 'trees') + (rampAt(ss, 'treeAdd') - 1);
       else if (ado < w * 1.12) d = 0.34 * dens * sideMul;
       else if (ado < wallEnd) d = (0.5 + 0.28 * noise2((c + oo) / 70, ss / 70)) * dens * sideMul;
       else d = clamp(0.5 * (1 - (ado - wallEnd) / 170), 0, 0.5) * dens * sideMul;
@@ -441,10 +441,16 @@ function genTrees(seg, rng) {
   seg.trees = Float32Array.from(arr);
   seg.treeN = arr.length / 5;
 }
+// harder the farther you go (maps with a ramp, like Mt. Rose): 1 at the top, up to MAP.ramp[key]
+function rampAt(s, key) {
+  const R = MAP.ramp;
+  if (!R) return 1;
+  return 1 + clamp((s - R.start) / (R.full - R.start), 0, 1) * ((R[key] || 1) - 1);
+}
 function genRocks(seg, R, rng) {
   const arr = [], cols = seg.cols;
   if (seg.k >= 0) {
-    const n = seg.k === 0 ? 0 : Math.round({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] * MAP.rocks);
+    const n = seg.k === 0 ? 0 : Math.round({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] * MAP.rocks * rampAt(seg.s0 + ZONE_LEN / 2, 'rocks'));
     for (let i = 0; i < n; i++) {
       const s = R(seg.s0 + 20, seg.s1 - 20), w = runHW(s), off = R(-0.88, 0.88) * w;
       if (isExcluded(seg, s, off)) continue;
