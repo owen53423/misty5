@@ -106,6 +106,11 @@ h2{font:400 clamp(44px,6vw,68px)/1 var(--head);letter-spacing:2px;transform:skew
 .r-legendary .bg{background:radial-gradient(circle at 50% 35%,#ffd27a 0%,#f08a1c 55%,#a03a0b 100%)}
 .r-mythic .bg{background:radial-gradient(circle at 50% 35%,#b5fff6 0%,#38c9c0 40%,#8b3fe0 100%)}
 .shop-cta{margin-top:30px;text-align:center}
+/* get the app */
+.app-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.app-card .btn{font-size:28px;padding:10px 26px 7px}
+.app-card.mine{border-color:var(--yellow);box-shadow:0 0 0 2px var(--yellow) inset}
+.app-file{font:800 12px var(--body);letter-spacing:1px;color:var(--muted, #9fb0d8)}
 /* how to play */
 .how-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
@@ -155,7 +160,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <header class="nav">
   <div class="wrap">
     <a class="logo" href="./" aria-label="Misty 5 home">MISTY <b>5</b></a>
-    <nav class="links"><a href="#features">Features</a><a href="#shop">Item Shop</a><a href="#how">How to play</a><a href="#faq">FAQ</a></nav>
+    <nav class="links"><a href="#features">Features</a><a href="#shop">Item Shop</a><a href="#app">Get the app</a><a href="#how">How to play</a><a href="#faq">FAQ</a></nav>
     <a class="btn" href="play/"><span>PLAY FREE</span></a>
   </div>
 </header>
@@ -169,7 +174,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <p>Bomb down an endless mountain, Mt. Rose above Lake Tahoe or the new Shred Park, through blizzards and powder days or under the northern lights, ride a snowboard, sled, snow tube or a snowmobile, send huge air off kickers and rails, freeze the Yeti and land the trick everyone's chasing: the <b>MISTY 5</b>. Fight your friends in Battle mode, grab mystery boxes for better guns, level up the Battle Pass and unlock new skins in the daily Item Shop.</p>
     <div class="cta">
       <a class="btn big" href="play/"><span>PLAY NOW</span></a>
-      <button class="btn ghost hidden" id="install"><span>INSTALL APP</span></button>
+      <a class="btn ghost" href="#app"><span>GET THE APP</span></a>
     </div>
     <ul class="badges"><li>No download</li><li>No account needed</li><li>Play with friends</li><li>Chromebooks</li><li>Phones &amp; tablets</li><li>Works offline after first visit</li></ul>
   </div>
@@ -209,6 +214,27 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <div class="sub">DAILY</div>
     <div class="shop-grid" id="shop-daily"></div>
     <div class="shop-cta"><a class="btn" href="play/"><span>GO EARN MIST MONEY</span></a></div>
+  </div>
+</section>
+
+<section id="app">
+  <div class="wrap">
+    <h2>GET THE APP</h2>
+    <p class="lede">Misty 5 on your home screen: its own icon, full screen, no browser bars. Game updates show up in the app by themselves.</p>
+    <div class="how-grid app-grid">
+      <div class="panel app-card" id="app-android"><h3>ANDROID</h3>
+        <a class="btn" id="apk-btn" href="download/Misty5.apk" download="Misty5.apk" data-size="{{apkSize}}"><span>DOWNLOAD APP</span></a>
+        <small class="app-file" id="apk-file">Misty5.apk · {{apkSize}}</small>
+        <p>Open the file when it's downloaded. If your phone asks, allow your browser to install apps, then tap <b>Install</b>.</p>
+      </div>
+      <div class="panel app-card" id="app-pc"><h3>CHROMEBOOK · PC · MAC</h3>
+        <button class="btn hidden" id="install"><span>INSTALL APP</span></button>
+        <p id="install-tip">Open this page in <b>Chrome</b> or <b>Edge</b> and press <b>INSTALL APP</b>, or the install icon at the right end of the address bar.</p>
+      </div>
+      <div class="panel app-card" id="app-ios"><h3>IPHONE · IPAD</h3>
+        <p>Open this page in <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -348,10 +374,15 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   fetch('assets/items.json').then(function (r) { return r.json(); }).then(function (j) { ITEMS = j; renderShop(); }).catch(function () {});
   tick(); setInterval(tick, 1000);
 
-  // ---------- install as app ----------
+  // ---------- get the app ----------
   var installEvt = null, btn = document.getElementById('install');
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; btn.classList.remove('hidden'); });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; btn.classList.remove('hidden'); document.getElementById('install-tip').textContent = 'Press INSTALL APP and Misty 5 gets its own icon, like any other app.'; });
   btn.addEventListener('click', function () { if (!installEvt) return; installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; btn.classList.add('hidden'); }); });
+  var apk = document.getElementById('apk-btn');
+  if (!apk.getAttribute('data-size')) { apk.classList.add('hidden'); document.getElementById('apk-file').textContent = 'The Android app is on its way. Check back soon!'; }
+  // put the card for this device first
+  var ua = navigator.userAgent, mine = /Android/i.test(ua) ? 'app-android' : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'app-ios' : 'app-pc';
+  var card = document.getElementById(mine); card.classList.add('mine'); card.parentNode.insertBefore(card, card.parentNode.firstChild);
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(function () {});
 
   // ---------- hero snowfall ----------

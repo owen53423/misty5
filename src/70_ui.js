@@ -3,6 +3,7 @@
 // ============================================================
 const $ = (id) => document.getElementById(id);
 const SITE = !!window.MISTY_SITE;
+const IN_APP = !!window.MistyApp;   // running inside the Android app (android/)
 function siteURL() { return location.origin + location.pathname.replace(/play\/(index\.html)?$/, ''); }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 
@@ -283,10 +284,12 @@ const UI = {
   },
   initSite() {
     const logo = document.querySelector('#s-lobby .logo');
-    if (logo) { logo.style.cursor = 'pointer'; logo.title = 'Misty 5 home'; logo.addEventListener('click', () => { location.href = '../'; }); }
+    if (IN_APP) this.initApp();
+    else this.show('row-getapp', /Android/i.test(navigator.userAgent));
+    if (logo && !IN_APP) { logo.style.cursor = 'pointer'; logo.title = 'Misty 5 home'; logo.addEventListener('click', () => { location.href = '../'; }); }
     this.show('row-site', true);
     const fs = $('btn-fs');
-    if (document.fullscreenEnabled) {
+    if (document.fullscreenEnabled && !IN_APP) {
       this.show('btn-fs', true);
       fs.addEventListener('click', () => {
         AudioSys.play('click');
@@ -306,6 +309,23 @@ const UI = {
   showLobby(on) {
     this.show('s-lobby', on);
     if (on) { this.refreshAll(); this.setTab(this.tab === 'shop' ? 'play' : this.tab); }
+  },
+  // the Android app: sharing goes to the phone's share menu, and the back button
+  // pauses the game or closes what's open (false lets the app close)
+  initApp() {
+    if (!navigator.share) {
+      navigator.share = (d) => { try { window.MistyApp.share([d && d.text, d && d.url].filter(Boolean).join(' ')); } catch (e) { /* ignore */ } return Promise.resolve(); };
+    }
+    window.mistyBack = () => {
+      if (!$('modal').classList.contains('hidden')) { this.closeModal(); return true; }
+      for (const [scr, btn] of [['s-settings', 'set-close'], ['s-admin', 'ad-close'], ['s-account', 'ac-close'], ['s-party', 'pt-close'], ['s-shop', 'shop-back']]) {
+        if (!$(scr).classList.contains('hidden')) { $(btn).click(); return true; }
+      }
+      if (Game.state === 'playing' || Game.state === 'countdown' || Game.state === 'paused') { Game.togglePause(); return true; }
+      if (Game.state === 'results') { Game.toLobby('play'); return true; }
+      if (Game.state === 'lobby' && this.tab && this.tab !== 'play') { this.setTab('play'); return true; }
+      return false;
+    };
   },
   setTab(t) {
     if (t === 'shop') { this.openShop(); return; }

@@ -33,6 +33,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | `src/58_bots.js` | The computer skiers in Battle mode |
 | `src/59_race.js` | Race mode: laps, places, items, computer racers, online races |
 | `src/68_leaderboard.js` | The worldwide leaderboard tab (categories, who shows up) |
+| `android/` | The Android app: a full-screen window that plays the game from the website |
 | `src/65_net.js` | Multiplayer parties |
 | `src/66_account.js` | Logging in to keep progress on other devices |
 | `src/67_admin.js` | Admin powers and cheats |
@@ -53,6 +54,7 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 - **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
 - **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
 - **Race mode:** `raceLaps`, `raceBots`, `raceRewards` (Mist Money for 1st, 2nd, 3rd...), `onlineRaceMinPlayers` and `onlineRaceReward` in `game-settings.js`. The item odds are `RACE_ODDS` in `src/59_race.js`, and where the boost pads, ? boxes and jump go on the track is `RACE_LAYOUT` in `src/10_terrain.js`.
+- **Android app:** GitHub builds `android/` into `download/Misty5.apk` on the website whenever something in `android/` changes, or when you press **Run workflow** on **Build the Android app** in the Actions tab. The app plays the game from the website, so game updates show up in it without a new download. Each build gets a new signing key unless you add the secrets `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`, so after a rebuild people uninstall the old app before installing the new one.
 - **Leaderboard:** the categories are `LB_CATS` in `src/68_leaderboard.js`. Players show up with their random party name (never a typed name), and anyone can hide themselves in Settings.
 - **Faster rides:** give a ride `stats: { engine: 2, speed: 1.4 }` in `game-items.js` to multiply its kind's `RIDES` numbers (2 = twice as much). That's how the Turbo Snowmobile, Frost Racer and Golden Snowmobile are faster than the normal one.
 - **Mt. Rose danger bonus:** `dangerBonusPerKm` and `dangerBonusMax` in `game-settings.js`. How fast the trees and rocks pile up is `ramp` on Mt. Rose in `src/05_maps.js`.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Misty 5</string>
+    <!-- the game page the app opens (the build fills this in from the website address) -->
+    <string name="game_url" translatable="false">https://owen53423.github.io/misty5/play/</string>
+</resources>

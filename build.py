@@ -192,6 +192,10 @@ def setting_text(m):
     if isinstance(v, list) and m.group(2) is not None:
         v = v[int(m.group(2))] if int(m.group(2)) < len(v) else ''
     return f'{v:,}' if isinstance(v, (int, float)) else str(v)
+# size of the Android app download (empty until GitHub has built it once)
+apk_path = os.path.join('static', 'download', 'Misty5.apk')
+apk_size = f'{max(1, round(os.path.getsize(apk_path) / 1024))} KB' if os.path.exists(apk_path) else ''
+home = home.replace('{{apkSize}}', apk_size)
 # {{settings.x}} = a setting, {{settings.x.0}} = the first number in a list setting
 home = re.sub(r'\{\{settings\.(\w+)(?:\.(\d+))?\}\}', setting_text, home)
 home = home.replace('{{itemCount}}', str(len(DATA['items'])))
