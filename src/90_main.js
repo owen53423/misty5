@@ -106,7 +106,10 @@ function pickQualityKey(setting) {
   if (setting && setting !== 'auto' && QUALITY[setting]) return setting;
   return isChromebook ? 'low' : 'med';
 }
-function randomPreset() { const r = Math.random(); return r < 0.45 ? PRESETS.bluebird : r < 0.75 ? PRESETS.golden : PRESETS.misty; }
+// RANDOM weather: mostly sunny, sometimes wild
+const RANDOM_WEATHER = [['bluebird', 30], ['golden', 18], ['misty', 13], ['powder', 15], ['blizzard', 12], ['night', 12]];
+function randomPresetKey() { let r = Math.random() * 100; for (const [k, w] of RANDOM_WEATHER) { r -= w; if (r <= 0) return k; } return 'bluebird'; }
+function randomPreset() { return PRESETS[randomPresetKey()]; }
 function runEarnings(r) {
   const S = SETTINGS;
   return {
@@ -129,7 +132,11 @@ const Game = {
     UI.show('s-results', false); UI.show('s-pause', false); UI.show('s-settings', false);
     if (UI.modalItem) UI.closeModal();
     UI.show('s-shop', false); UI.showLobby(false);
-    applyPreset(this.weather === 'random' ? randomPreset() : PRESETS[this.weather]);
+    // a party leader's RANDOM roll is shared so everyone gets the same sky
+    const wk = fromNet && PRESETS[Net.startWeather] ? Net.startWeather : this.weather === 'random' ? randomPresetKey() : this.weather;
+    this.presetKey = PRESETS[wk] ? wk : 'bluebird';
+    applyPreset(PRESETS[this.presetKey]);
+    Weather.reset();
     world.resetForRun();
     world.update(0, 0); world.flush(330);
     player.reset(-6);
@@ -608,7 +615,7 @@ function frame(now) {
   MAT.orb.userData.uTime.value = Game.time;
   const zoneMist = zoneAmount('canyon', Math.max(0, focusS));
   scene.fog.density = preset.fogD * (1 + zoneMist * 0.9);
-  if (fxDt > 0) { FX.update(fxDt, Game.time, focusS, zoneMist); BLAST.update(fxDt); animateTokens(fxDt, Game.time); }
+  if (fxDt > 0) { Weather.update(fxDt, Game.state === 'playing'); FX.update(fxDt, Game.time, focusS, zoneMist); BLAST.update(fxDt); animateTokens(fxDt, Game.time); }
   Net.tick(realDt);
   for (const ch of world.chunks.values()) for (const rg of ch.rings) if (rg.obj && rg.obj.visible) rg.obj.scale.setScalar(rg.r * (1 + Math.sin(Game.time * 4 + rg.s) * 0.04));
   if (Game.state === 'lobby') { Preview.pump(2); Preview.renderLive(realDt); }

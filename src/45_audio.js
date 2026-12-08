@@ -4,7 +4,7 @@
 const AudioSys = {
   ctx: null, master: null, musicBus: null, sfxBus: null, noise: null, ready: false,
   wind: null, windF: null, carve: null, carveF: null, grind: null, grindF: null, engine: null, engineO: null, engineF: null,
-  musicVol: 0.55, sfxVol: 0.8, muted: false,
+  musicVol: 0.55, sfxVol: 0.8, muted: false, wWind: 0,
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -56,8 +56,8 @@ const AudioSys = {
   loops(speed, carve, grounded, grinding, engine) {
     if (!this.ready) return;
     const t = this.ctx.currentTime, sf = clamp(speed / 40, 0, 1);
-    this.wind.gain.setTargetAtTime(0.02 + sf * sf * 0.32, t, 0.15);
-    this.windF.frequency.setTargetAtTime(300 + sf * 900, t, 0.2);
+    this.wind.gain.setTargetAtTime(0.02 + sf * sf * 0.32 + this.wWind * 0.3, t, 0.15);
+    this.windF.frequency.setTargetAtTime(300 + sf * 900 + this.wWind * 250, t, 0.2);
     this.carve.gain.setTargetAtTime(grounded ? clamp(speed / 30, 0, 1) * (0.05 + carve * 0.2) : 0, t, 0.06);
     this.carveF.frequency.setTargetAtTime(1800 + carve * 2500, t, 0.1);
     this.grind.gain.setTargetAtTime(grinding ? 0.12 : 0, t, 0.03);
@@ -66,6 +66,7 @@ const AudioSys = {
     this.engineO[0].frequency.setTargetAtTime(ef, t, 0.15); this.engineO[1].frequency.setTargetAtTime(ef * 2.01, t, 0.15);
     this.engineF.frequency.setTargetAtTime(300 + ef * 6, t, 0.15);
   },
+  weatherWind(v) { this.wWind = clamp(v, 0, 1); },
   silenceLoops() { if (!this.ready) return; const t = this.ctx.currentTime; for (const g of [this.wind, this.carve, this.grind, this.engine]) g.gain.setTargetAtTime(0, t, 0.08); },
   // ---- one-shots ----
   env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); },
@@ -116,6 +117,8 @@ const AudioSys = {
       case 'pop': this.noiseHit('highpass', 2500, 0.7, t, 0.001, 0.4, 0.07); this.tone('triangle', 1700, 2400, t, 0.002, 0.1, 0.08); break;
       case 'hit': this.tone('square', 1320, 0, t, 0.002, 0.08, 0.06); this.tone('square', 1760, 0, t + 0.06, 0.002, 0.08, 0.08); break;
       case 'stun': for (let i = 0; i < 4; i++) this.tone('triangle', 520 + i * 90, 380 + i * 60, t + i * 0.07, 0.004, 0.1, 0.14); break;
+      // thundersnow: a crack, then a long low rumble
+      case 'thunder': this.noiseHit('lowpass', 900, 0.7, t, 0.005, 0.5, 0.5, null, 300); this.noiseHit('lowpass', 160, 0.9, t + 0.05, 0.2, 0.9, 2.6, null, 60); break;
       case 'token': {
         [0, 4, 7, 11, 12, 16, 19, 23, 24].forEach((n, i) => { this.tone('triangle', 659 * Math.pow(2, n / 12), 0, t + i * 0.06, 0.004, 0.15, 0.5); this.tone('sine', 1318 * Math.pow(2, n / 12), 0, t + i * 0.06 + 0.03, 0.004, 0.06, 0.6); });
         this.noiseHit('highpass', 8000, 0.5, t, 0.02, 0.15, 1.4);

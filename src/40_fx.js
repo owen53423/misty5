@@ -204,6 +204,7 @@ const FX = {
   rebuild() {
     for (const s of [this.sysN, this.sysA]) { scene.remove(s.points); s.points.geometry.dispose(); s.mat.dispose(); }
     scene.remove(this.snow); this.snow.geometry.dispose();
+    if (this.flurry) { scene.remove(this.flurry); this.flurry.geometry.dispose(); this.flurry.material.dispose(); }
     for (const m of this.mist) scene.remove(m);
     if (this.tracks) this.tracks.dispose();
     this.mist = [];
@@ -216,11 +217,12 @@ const FX = {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uCam: { value: V3() }, uTime: { value: 0 }, uScale: { value: 600 }, uAmt: { value: 0.3 }, uBox: { value: new THREE.Vector3(...box) }, uAtlas: { value: TEX.atlas } },
-      vertexShader: `uniform vec3 uCam, uBox; uniform float uTime, uScale;
-        void main(){ vec3 p = position + vec3(sin(uTime * 0.7 + position.y) * 0.8 + uTime * 1.6, -uTime * 2.4, cos(uTime * 0.5 + position.x) * 0.6 + uTime * 0.7);
+      uniforms: { uCam: { value: V3() }, uTime: { value: 0 }, uScale: { value: 600 }, uAmt: { value: 0.3 }, uBox: { value: new THREE.Vector3(...box) }, uAtlas: { value: TEX.atlas },
+        uWind: { value: 0 }, uSize: { value: 1 } },
+      vertexShader: `uniform vec3 uCam, uBox; uniform float uTime, uScale, uWind, uSize;
+        void main(){ vec3 p = position + vec3(sin(uTime * 0.7 + position.y) * 0.8 + uTime * (1.6 + uWind * 16.0), -uTime * (2.4 + uWind * 3.0), cos(uTime * 0.5 + position.x) * 0.6 + uTime * (0.7 + uWind * 5.0));
           p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = max(1.5, 0.11 * uScale / max(0.1, -mv.z)); gl_Position = projectionMatrix * mv; }`,
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = max(1.5, 0.11 * uSize * uScale / max(0.1, -mv.z)); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform sampler2D uAtlas; uniform float uAmt; void main(){ vec2 uv = gl_PointCoord; uv.y = 1.0 - uv.y; vec4 t = texture2D(uAtlas, uv * vec2(0.25, 0.5) + vec2(0.0, 0.5)); if (t.a * uAmt < 0.01) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, t.a * uAmt); }`,
       transparent: true, depthWrite: false, toneMapped: false,
     });
@@ -228,6 +230,19 @@ const FX = {
     this.snow.frustumCulled = false;
     this.snow.renderOrder = 7;
     scene.add(this.snow);
+    // close-up flurry: lots of flakes right around the camera, only when it's really snowing
+    const N2 = Math.round(Q.snow * 1.2), box2 = [26, 16, 26];
+    const p2 = new Float32Array(N2 * 3);
+    for (let i = 0; i < N2; i++) { p2[i * 3] = Math.random() * box2[0]; p2[i * 3 + 1] = Math.random() * box2[1]; p2[i * 3 + 2] = Math.random() * box2[2]; }
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.BufferAttribute(p2, 3));
+    const mat2 = mat.clone();
+    mat2.uniforms = THREE.UniformsUtils.clone(mat.uniforms);
+    mat2.uniforms.uBox.value.set(...box2); mat2.uniforms.uAtlas.value = TEX.atlas; mat2.uniforms.uAmt.value = 0;
+    this.flurry = new THREE.Points(g2, mat2);
+    this.flurry.frustumCulled = false;
+    this.flurry.renderOrder = 7;
+    scene.add(this.flurry);
   },
   initMist() {
     if (!Q.mist) return;
@@ -252,6 +267,11 @@ const FX = {
     this.sysN.update(dt); this.sysA.update(dt);
     const su = this.snow.material.uniforms;
     su.uCam.value.copy(camera.position); su.uTime.value = time; su.uAmt.value = 0.15 + preset.snow * 0.7;
+    su.uWind.value = Weather.wind; su.uSize.value = preset.flake || 1;
+    const fu = this.flurry.material.uniforms, fl = (preset.flurry || 0) * (0.65 + Weather.gust * 0.35);
+    this.flurry.visible = fl > 0.01;
+    fu.uCam.value.copy(camera.position); fu.uTime.value = time * 1.15; fu.uAmt.value = fl * 0.9;
+    fu.uWind.value = Weather.wind * 1.2; fu.uSize.value = (preset.flake || 1) * 0.8; fu.uScale.value = su.uScale.value;
     if (this.mist.length) {
       const fwd = V3(); camera.getWorldDirection(fwd);
       const yaw = Math.atan2(fwd.x, fwd.z);

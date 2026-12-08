@@ -165,7 +165,8 @@ const Net = {
   applyLobby(d) {
     if (MAPS[d.map] && d.map !== MAP.id && Game.state !== 'playing') { applyMap(d.map); UI.toast(MAP.name, 'Your party leader picked this map'); }
     if (d.mode === 'yeti' || d.mode === 'free' || d.mode === 'battle') Game.mode = d.mode;
-    if (['random', 'bluebird', 'golden', 'misty'].includes(d.w)) Game.weather = d.w;
+    if (d.w === 'random' || PRESETS[d.w]) Game.weather = d.w;
+    this.startWeather = PRESETS[d.pw] ? d.pw : '';
     UI.refreshLobbyChoices();
   },
   dropPeer(id, quiet) {
@@ -206,7 +207,7 @@ const Net = {
   sendHit(id, dmg) { this.sendEvent({ k: 'hit', dmg: r2(dmg || 1) }, id); },
   // I got knocked out: tell the shooter, and everyone else for their kill feed
   sendKnockout(byId, byName) { if (!this.room) return; this.sendEvent({ k: 'elim' }, byId); this.sendEvent({ k: 'feed', a: String(byName).slice(0, 24) }); },
-  onLocalStart() { if (this.room && this.isHost) { this.ends.clear(); this.sendEvent({ k: 'start', map: MAP.id, mode: Game.mode, w: Game.weather }); } },
+  onLocalStart() { if (this.room && this.isHost) { this.ends.clear(); this.sendEvent({ k: 'start', map: MAP.id, mode: Game.mode, w: Game.weather, pw: Game.presetKey }); } },
   onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0 }); },
   snapshot() {
     const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };

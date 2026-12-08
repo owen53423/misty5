@@ -21,6 +21,15 @@ const PRESETS = {
     zenith: 0x2b3d7c, horizon: 0xffc596, fog: 0xf1c6a6, fogD: 0.00115, cloud: 0.38, cloudCol: 0xffb48a, snow: 0, mist: 0xffd9c0, exposure: 1.0 },
   misty:    { name: 'MISTY MORNING', sunEl: 22, sunAz: 40, sunCol: 0xfff1e6, sunInt: 1.7, hemiSky: 0xc4d0e4, hemiGround: 0xf2f4f8, hemiInt: 1.35,
     zenith: 0x8fa5c6, horizon: 0xdde5ee, fog: 0xdbe3ec, fogD: 0.0026, cloud: 0.85, cloudCol: 0xe9edf2, snow: 0.85, mist: 0xf4f7fb, exposure: 1.0 },
+  // big soft flakes coming straight down under a grey sky
+  powder:   { name: 'POWDER DAY', sunEl: 30, sunAz: 35, sunCol: 0xf2f4fa, sunInt: 1.25, hemiSky: 0xc9d4e6, hemiGround: 0xf4f6fa, hemiInt: 1.45,
+    zenith: 0x9aaecb, horizon: 0xe2e8f0, fog: 0xdde4ed, fogD: 0.0021, cloud: 0.95, cloudCol: 0xe3e8ef, snow: 1.0, mist: 0xf2f5f9, exposure: 1.02, flake: 1.8, wind: 0.12, haze: 0.35, flurry: 0.45 },
+  // sideways snow, gusts that white everything out, and thundersnow
+  blizzard: { name: 'BLIZZARD', sunEl: 26, sunAz: 30, sunCol: 0xdde5f2, sunInt: 0.85, hemiSky: 0xb3c0d4, hemiGround: 0xe2e8f0, hemiInt: 1.55,
+    zenith: 0x667790, horizon: 0xc3cddb, fog: 0xc5cfdc, fogD: 0.0062, cloud: 1.0, cloudCol: 0xb8c3d2, snow: 1.0, mist: 0xe3e9f1, exposure: 1.0, flake: 1.25, wind: 1, gusts: true, storm: true, haze: 0.8, flurry: 1 },
+  // moonlit night with stars and the aurora
+  night:    { name: 'NORTHERN LIGHTS', sunEl: 34, sunAz: -38, sunCol: 0xa9c1ff, sunInt: 0.95, hemiSky: 0x40569a, hemiGround: 0x8a9bcc, hemiInt: 0.95,
+    zenith: 0x040a22, horizon: 0x1b2d60, fog: 0x1b2850, fogD: 0.00125, cloud: 0.08, cloudCol: 0x27365f, snow: 0.08, mist: 0x2b3b68, exposure: 1.18, stars: 1, aurora: 1 },
 };
 let preset = PRESETS.bluebird;
 const sunDir = new THREE.Vector3(0.4, 0.6, 0.7).normalize();
@@ -85,9 +94,11 @@ function applyPreset(p) {
   const u = sky.material.uniforms;
   u.uZenith.value.copy(srgb(p.zenith)); u.uHorizon.value.copy(srgb(p.horizon)); u.uGround.value.copy(srgb(p.fog));
   u.uSunDir.value.copy(sunDir); u.uSunCol.value.copy(srgb(p.sunCol)); u.uCloud.value = p.cloud; u.uCloudCol.value.copy(srgb(p.cloudCol));
+  u.uStars.value = p.stars || 0; u.uAurora.value = p.aurora || 0;
   backdrop.material.uniforms.uFog.value.copy(srgb(p.fog));
   backdrop.material.uniforms.uSun.value.copy(sunDir);
   backdrop.material.uniforms.uWarm.value.copy(srgb(p.sunCol));
+  backdrop.material.uniforms.uHaze.value = p.haze || 0;
   if (lake) {
     const lu = lake.material.uniforms;
     lu.uFog.value.copy(srgb(p.fog)); lu.uSky.value.copy(srgb(p.horizon)); lu.uSun.value.copy(sunDir); lu.uSunCol.value.copy(srgb(p.sunCol));
@@ -102,11 +113,11 @@ function makeSky() {
     uniforms: {
       uZenith: { value: V3() }, uHorizon: { value: V3() }, uGround: { value: V3() },
       uSunDir: { value: V3() }, uSunCol: { value: V3() }, uCloudCol: { value: V3() },
-      uCloud: { value: 0.3 }, uTime: { value: 0 },
+      uCloud: { value: 0.3 }, uTime: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uFlash: { value: 0 },
     },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = vec4(p.xy, p.w * 0.99998, p.w); }`,
-    fragmentShader: `uniform vec3 uZenith, uHorizon, uGround, uSunDir, uSunCol, uCloudCol; uniform float uCloud, uTime; varying vec3 vDir;
+    fragmentShader: `uniform vec3 uZenith, uHorizon, uGround, uSunDir, uSunCol, uCloudCol; uniform float uCloud, uTime, uStars, uAurora, uFlash; varying vec3 vDir;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
@@ -123,7 +134,24 @@ function makeSky() {
           vec3 cc = mix(uCloudCol, vec3(1.0), pow(sd, 3.0) * 0.6);
           col = mix(col, cc, c * 0.85);
         }
+        // stars that twinkle
+        if (uStars > 0.0 && y > 0.0) {
+          vec2 sp = d.xz / (y + 0.18) * 70.0, ip = floor(sp);
+          float h = hash(ip), tw = 0.6 + 0.4 * sin(uTime * (1.5 + h * 3.0) + h * 40.0);
+          float star = step(0.986, h) * smoothstep(0.42, 0.0, length(fract(sp) - 0.5)) * tw;
+          col += vec3(0.85, 0.9, 1.0) * star * uStars * smoothstep(0.02, 0.2, y);
+        }
+        // northern lights: slow green and violet curtains
+        if (uAurora > 0.0 && y > 0.03) {
+          vec2 ap = d.xz / (y + 0.45);
+          float band = fbm(vec2(ap.x * 1.2 + uTime * 0.025, ap.y * 0.35 - uTime * 0.01));
+          float curtain = smoothstep(0.42, 0.7, band) * smoothstep(0.06, 0.28, y) * smoothstep(0.95, 0.45, y);
+          float rays = 0.55 + 0.45 * sin(ap.x * 14.0 + band * 7.0 + uTime * 0.5);
+          vec3 ac = mix(vec3(0.15, 1.0, 0.55), vec3(0.6, 0.35, 1.0), smoothstep(0.25, 0.7, y));
+          col += ac * curtain * rays * uAurora * 0.6;
+        }
         col += uSunCol * (pow(sd, 1400.0) * 3.0 + pow(sd, 60.0) * 0.28 + pow(sd, 7.0) * 0.10);
+        col = mix(col, vec3(0.95, 0.97, 1.0), uFlash);
         gl_FragColor = vec4(col, 1.0);
       }`,
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
@@ -173,12 +201,12 @@ function makeBackdrop() {
   g.setAttribute('aHaze', new THREE.Float32BufferAttribute(haze, 1));
   g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uFog: { value: V3() }, uSun: { value: V3() }, uWarm: { value: V3() } },
+    uniforms: { uFog: { value: V3() }, uSun: { value: V3() }, uWarm: { value: V3() }, uHaze: { value: 0 } },
     vertexShader: `attribute vec3 aCol; attribute float aHaze; varying vec3 vCol; varying float vHaze; varying vec3 vP;
       void main(){ vCol = aCol; vHaze = aHaze; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uFog, uSun, uWarm; varying vec3 vCol; varying float vHaze; varying vec3 vP;
+    fragmentShader: `uniform vec3 uFog, uSun, uWarm; uniform float uHaze; varying vec3 vCol; varying float vHaze; varying vec3 vP;
       void main(){ vec3 dir = normalize(vec3(vP.x, 0.0, vP.z)); float lit = 0.82 + 0.18 * dot(dir, normalize(vec3(uSun.x, 0.0, uSun.z)));
-        vec3 c = vCol * lit * mix(vec3(1.0), uWarm, 0.18); gl_FragColor = vec4(mix(c, uFog, clamp(vHaze, 0.0, 1.0)), 1.0); }`,
+        vec3 c = vCol * lit * mix(vec3(1.0), uWarm, 0.18); gl_FragColor = vec4(mix(c, uFog, clamp(vHaze + uHaze * (1.0 - vHaze), 0.0, 1.0)), 1.0); }`,
     side: THREE.DoubleSide, fog: false, toneMapped: false, depthWrite: true,
   });
   const m = new THREE.Mesh(g, mat);
