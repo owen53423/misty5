@@ -462,6 +462,7 @@ const Game = {
     const pass = PassSys.addXp(PassSys.runXp(r), ch.length);
     for (const rw of pass.rewards) setTimeout(() => UI.toast('BATTLE PASS TIER ' + rw.tier, rw.text), 900);
     persist();
+    Leaderboard.pushSoon(5000);
     Net.onLocalEnd(r);
     UI.showResults({ reason: reason2, dist: r.dist, lines, total, newBest, bestTrick: r.bestTrick, mode, pass, token: r.tokens > 0, elims: r.elims, place, won, raceTime, bestLap: race ? Race.bestLap : 0, online: race && Race.online,
       head: race ? ordinal(place) + ' PLACE' : battle ? r.elims + (r.elims === 1 ? ' KNOCKOUT' : ' KNOCKOUTS') : null });
@@ -642,6 +643,12 @@ function frame(now) {
   lastT = now;
   Game.fps = lerp(Game.fps, 1 / realDt, 0.05);
   Game.time += realDt;
+  // time played (for the leaderboard), written to this device once a minute
+  if (Game.state !== 'loading' && !document.hidden) {
+    save.stats.playSec = (save.stats.playSec || 0) + realDt;
+    Game.localT = (Game.localT || 0) + realDt;
+    if (Game.localT > 60) { Game.localT = 0; saveLocal(); }
+  }
   Game.perfTick(realDt);
   if (Game.slowmo > 0) { Game.slowmo -= realDt; Game.timeScale = damp(Game.timeScale, 0.32, 14, realDt); }
   else Game.timeScale = damp(Game.timeScale, 1, 6, realDt);
@@ -726,7 +733,7 @@ async function boot() {
     if (SETTINGS.startingMistMoney > 0) setTimeout(() => UI.toast('WELCOME!', 'Here are ' + fmt(SETTINGS.startingMistMoney) + ' Mist Money to spend in the Item Shop'), 600);
   }
   setInterval(() => { if (UI.tab === 'shop' && !$('s-shop').classList.contains('hidden')) UI.tickShopTimer(); }, 1000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && (Game.state === 'playing' || Game.state === 'countdown')) Game.togglePause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveLocal(); if (document.hidden && (Game.state === 'playing' || Game.state === 'countdown')) Game.togglePause(); });
   Cloud.init().then(() => UI.syncSettings());
   Account.init();
   // party links: play/?party=CODE joins straight away
@@ -742,7 +749,7 @@ async function boot() {
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
     items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
-    Race, trackPos, padAt, curRide, rideStatsOf, myEquip,
+    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,

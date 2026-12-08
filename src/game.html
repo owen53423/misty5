@@ -261,7 +261,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
   .tabs{order:3;width:100%;margin:0;justify-content:space-between;flex-wrap:nowrap}
   .tab{font-size:15px;padding:6px 6px 3px;white-space:nowrap}
   .tabs{overflow-x:auto;gap:2px}
-  .tabpane{inset:100px 0 0 0}
+  .tabpane{inset:126px 0 0 0}
   .play-left{left:10px;right:10px;width:auto;top:auto;bottom:96px;gap:8px}
   .play-left .panel{padding:10px}
   .panel-title{font-size:15px;margin:0 0 6px}
@@ -387,6 +387,25 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .res-party .rp{display:flex;justify-content:space-between;font:800 14px var(--body);padding:3px 2px}
 .res-party .rp.me{color:var(--yellow)}
 #t-fire{right:150px;bottom:118px;width:80px;height:80px;font-size:21px;background:linear-gradient(180deg,#ffb3a8,#ff4d3d);color:#fff}
+/* ---- leaderboard ---- */
+.lb-head{display:flex;justify-content:space-between;align-items:center}
+.lb-head small{font:800 12px var(--body);letter-spacing:1px;color:var(--muted);margin-left:6px}
+.lb-cats{flex-wrap:wrap;margin-bottom:10px}
+.lb-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:6px;font:800 15px var(--body)}
+.lb-row .rk{width:38px;font:400 22px var(--head);text-align:center;color:var(--muted)}
+.lb-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-row .vl{font:400 22px var(--head);letter-spacing:1px}
+.lb-row.top1{background:linear-gradient(90deg,rgba(255,211,63,.32),rgba(255,211,63,.06))}
+.lb-row.top2{background:linear-gradient(90deg,rgba(203,213,225,.28),rgba(203,213,225,.05))}
+.lb-row.top3{background:linear-gradient(90deg,rgba(217,119,6,.3),rgba(217,119,6,.05))}
+.lb-row.top1 .rk,.lb-row.top2 .rk,.lb-row.top3 .rk{color:#fff}
+.lb-row.me{outline:2px solid var(--yellow)}
+.lb-row.me .nm{color:var(--yellow)}
+.lb-row.admin .nm{color:#ffd23f}
+.lb-me{margin-top:8px}
+.lb-note{margin-top:10px;font:700 13px var(--body);color:var(--muted);line-height:1.5}
+.lb-empty{padding:18px 6px;text-align:center;font:800 15px var(--body);color:var(--muted)}
+@media (max-aspect-ratio:1/1){.lb-cats{flex-wrap:nowrap;overflow-x:auto}.lb-row{font-size:14px;padding:7px 10px}.lb-row .vl{font-size:19px}}
 /* ---- race mode ---- */
 .race-map{padding:8px 12px;border-radius:10px;background:linear-gradient(90deg,rgba(251,146,60,.28),rgba(124,58,237,.25));border:2px solid rgba(251,146,60,.6)}
 .race-map b{display:block;font:400 22px var(--head);letter-spacing:1px}
@@ -527,6 +546,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <button class="tab" data-tab="shop">ITEM SHOP<i class="dot hidden" id="shop-dot"></i></button>
         <button class="tab" data-tab="pass">BATTLE PASS<i class="dot hidden" id="pass-dot"></i></button>
         <button class="tab" data-tab="challenges">CHALLENGES<i class="dot hidden" id="ch-dot"></i></button>
+        <button class="tab" data-tab="leaders">LEADERBOARD</button>
       </nav>
       <div class="topright">
         <button class="icon-btn admin-btn hidden" id="btn-admin" title="Admin panel" aria-label="Admin panel">★</button>
@@ -623,6 +643,17 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         </div>
       </div>
     </div>
+    <div class="tabpane hidden" id="tab-leaders">
+      <div class="ch-panel lb-panel">
+        <div class="panel">
+          <div class="panel-title lb-head"><span>LEADERBOARD <small id="lb-count"></small></span><button class="btn small ghost" id="lb-refresh"><span>REFRESH</span></button></div>
+          <div class="chips lb-cats" id="lb-cats"></div>
+          <div id="lb-list"></div>
+          <div class="lb-me hidden" id="lb-me"></div>
+          <div class="lb-note" id="lb-note"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="s-shop" class="screen hidden">
@@ -685,6 +716,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <div class="row"><span>Sound effects</span><input type="range" min="0" max="1" step="0.05" id="set-sfx"></div>
         <div class="row"><span>Screen shake</span><div class="seg" id="set-shake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="set-fps"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+        <div class="row"><span>Show me on the leaderboard</span><div class="seg" id="set-lb"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px"><span>Controls</span>
           <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · In the air: ← → spin, ↑ ↓ flip, SHIFT / F grab (direction picks the grab) · E, X or click: fire your blaster · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
         <div class="row hidden" id="row-install"><span>Install Misty 5 as an app</span><button class="btn small blue" id="btn-install"><span>INSTALL</span></button></div>

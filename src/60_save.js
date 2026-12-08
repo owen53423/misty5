@@ -11,13 +11,13 @@ function defaultSave() {
     owned: ITEMS.filter((i) => i.def).map((i) => i.id),
     equip: Object.assign({}, DEFAULT_EQUIP),
     best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0, lap: 0 },
-    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0, races: 0, raceWins: 0, onlineRaces: 0 },
+    stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0, races: 0, raceWins: 0, onlineRaces: 0, playSec: 0 },
     daily: { day: -1, ids: [], prog: {}, done: {} },
     milestones: {},
     seenShopDay: -1, seenItems: [],
     tokens: 0, codes: [], creator: '', netName: '',
     pass: { season: 1, owned: false, xp: 0, claimed: [], bonus: 0 },
-    settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false },
+    settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false, lb: true },
     updatedAt: 0,
   };
 }
@@ -49,7 +49,7 @@ function sanitizeSave(d) {
   if (d.settings) {
     if (['auto', 'low', 'med', 'high'].includes(d.settings.quality)) s.settings.quality = d.settings.quality;
     for (const k of ['music', 'sfx']) if (typeof d.settings[k] === 'number') s.settings[k] = clamp(d.settings[k], 0, 1);
-    s.settings.shake = d.settings.shake !== false; s.settings.fps = !!d.settings.fps;
+    s.settings.shake = d.settings.shake !== false; s.settings.fps = !!d.settings.fps; s.settings.lb = d.settings.lb !== false;
   }
   if (typeof d.updatedAt === 'number') s.updatedAt = d.updatedAt;
   return s;
@@ -58,6 +58,8 @@ function loadSave() {
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = sanitizeSave(JSON.parse(raw)); } catch (e) { /* storage unavailable */ }
   ensureDaily();
 }
+// just this device (no cloud sync): used for the time-played counter
+function saveLocal() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 function persist() {
   save.updatedAt = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }

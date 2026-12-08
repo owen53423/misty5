@@ -312,11 +312,12 @@ const UI = {
     this.show('s-shop', false);
     this.tab = t;
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-    for (const p of ['play', 'locker', 'challenges', 'pass']) this.show('tab-' + p, p === t);
+    for (const p of ['play', 'locker', 'challenges', 'pass', 'leaders']) this.show('tab-' + p, p === t);
     if (t === 'locker') this.buildLocker();
     if (t === 'pass') this.buildPass();
     if (t === 'challenges') this.buildChallenges();
-    Game.lobbyView = t === 'pass' ? 'challenges' : t;
+    if (t === 'leaders') this.buildLeaders();
+    Game.lobbyView = t === 'pass' || t === 'leaders' ? 'challenges' : t;
   },
   refreshAll() {
     $('l-mm').textContent = fmt(save.mm); $('s-mm').textContent = fmt(save.mm);
@@ -518,6 +519,8 @@ const UI = {
     $('set-sfx').addEventListener('change', () => { persist(); AudioSys.play('orb', 3); });
     document.querySelectorAll('#set-shake button').forEach((b) => b.addEventListener('click', () => { save.settings.shake = b.dataset.v === '1'; persist(); this.syncSettings(); }));
     document.querySelectorAll('#set-fps button').forEach((b) => b.addEventListener('click', () => { save.settings.fps = b.dataset.v === '1'; persist(); this.syncSettings(); }));
+    document.querySelectorAll('#set-lb button').forEach((b) => b.addEventListener('click', () => { save.settings.lb = b.dataset.v === '1'; persist(); this.syncSettings(); Leaderboard.push(true); if (this.tab === 'leaders') this.renderLeaders(); }));
+    $('lb-refresh').addEventListener('click', () => { AudioSys.play('click'); this.buildLeaders(true); });
     $('set-close').addEventListener('click', () => { AudioSys.play('click'); this.show('s-settings', false); });
   },
   syncSettings() {
@@ -525,6 +528,7 @@ const UI = {
     document.querySelectorAll('#set-quality button').forEach((b) => b.classList.toggle('active', b.dataset.q === st.quality));
     document.querySelectorAll('#set-shake button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === st.shake));
     document.querySelectorAll('#set-fps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === st.fps));
+    document.querySelectorAll('#set-lb button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === (st.lb !== false)));
     $('set-music').value = st.music; $('set-sfx').value = st.sfx;
     this.show('h-fps', st.fps);
     this.refreshAccount();
@@ -742,6 +746,50 @@ const UI = {
       d.appendChild(el('span', null, fmt(Math.round(row.dist)) + ' m' + (row.done ? '' : ' · still skiing')));
       box.appendChild(d);
     });
+  },
+  // ---------- leaderboard ----------
+  lbCat: 'play',
+  buildLeaders(force) {
+    const cats = $('lb-cats');
+    if (!cats.children.length) {
+      for (const c of LB_CATS) {
+        const b = el('button', 'chip', c.name); b.dataset.cat = c.id;
+        b.addEventListener('click', () => { AudioSys.play('click'); this.lbCat = c.id; this.renderLeaders(); });
+        cats.appendChild(b);
+      }
+    }
+    this.renderLeaders();
+    if (!Leaderboard.available()) return;
+    Leaderboard.push().then(() => {});
+    Leaderboard.load(force).then(() => { if (this.tab === 'leaders') this.renderLeaders(); });
+    if (Leaderboard.loading) this.renderLeaders();
+  },
+  renderLeaders() {
+    document.querySelectorAll('#lb-cats .chip').forEach((b) => b.classList.toggle('active', b.dataset.cat === this.lbCat));
+    const list = $('lb-list'), meBox = $('lb-me'), note = $('lb-note');
+    list.innerHTML = ''; meBox.innerHTML = ''; meBox.classList.add('hidden');
+    if (!Leaderboard.available()) { list.appendChild(el('div', 'lb-empty', 'The leaderboard works on the Misty 5 website.')); note.textContent = ''; $('lb-count').textContent = ''; return; }
+    const B = Leaderboard.board(this.lbCat, 25);
+    const row = (r, rank) => {
+      const d = el('div', 'lb-row' + (rank <= 3 ? ' top' + rank : '') + (r.me ? ' me' : '') + (r.admin ? ' admin' : ''));
+      d.appendChild(el('span', 'rk', rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : String(rank)));
+      d.appendChild(el('span', 'nm', (r.admin ? '★ ' + r.admin.toUpperCase() : r.name) + (r.me ? ' (you)' : '')));
+      d.appendChild(el('span', 'vl', B.cat.show(r[B.cat.id])));
+      return d;
+    };
+    B.top.forEach((r, i) => list.appendChild(row(r, i + 1)));
+    if (!B.top.length) list.appendChild(el('div', 'lb-empty', Leaderboard.status === 'loading' ? 'Loading the leaderboard…' : B.cat.id === 'lap' ? 'Nobody has a lap time yet. Win a spot in RACE mode!' : 'Nobody here yet. Play a run to be first!'));
+    if (B.rank > 25) { meBox.classList.remove('hidden'); meBox.appendChild(row(B.me, B.rank)); }
+    $('lb-count').textContent = Leaderboard.status === 'loading' ? 'LOADING…' : Leaderboard.status === 'offline' ? 'OFFLINE' : fmt(Leaderboard.players) + ' PLAYERS';
+    note.innerHTML = '';
+    const say = (t) => note.appendChild(document.createTextNode(t));
+    if (Leaderboard.status === 'offline') { say('Couldn\'t reach the leaderboard. Check your internet and press REFRESH.'); note.appendChild(el('br')); }
+    if (!Leaderboard.on()) say('You\'re hidden from the leaderboard. Turn it back on in Settings.');
+    else {
+      say(save.stats.runs < 1 ? 'Finish a run to get on the board as ' : 'You\'re on the board as ');
+      note.appendChild(el('b', null, Account.isAdmin() ? '★ ' + Account.adminName().toUpperCase() : Net.name()));
+      say(save.stats.runs < 1 ? '.' : '. Get a new name with SHUFFLE in PLAY WITH FRIENDS, or hide yourself in Settings.');
+    }
   },
   // ---------- battle pass ----------
   buildPass() {
