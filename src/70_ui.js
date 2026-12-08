@@ -286,6 +286,18 @@ const UI = {
     const logo = document.querySelector('#s-lobby .logo');
     if (IN_APP) this.initApp();
     else this.show('row-getapp', /Android/i.test(navigator.userAgent));
+    // iPhone and iPad in Safari (not already on the Home Screen): how to add it
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const onHome = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+    this.show('row-ios', ios && !onHome);
+    if (ios && !onHome) {
+      let seen = '';
+      try { seen = localStorage.getItem('misty5_ios_tip') || ''; } catch (e) { /* ignore */ }
+      if (!seen && save.stats.runs > 0) {
+        setTimeout(() => this.toast('PLAY IT LIKE AN APP', 'Tap Share, then Add to Home Screen: Misty 5 gets its own icon and opens full screen'), 2500);
+        try { localStorage.setItem('misty5_ios_tip', '1'); } catch (e) { /* ignore */ }
+      }
+    }
     if (logo && !IN_APP) { logo.style.cursor = 'pointer'; logo.title = 'Misty 5 home'; logo.addEventListener('click', () => { location.href = '../'; }); }
     this.show('row-site', true);
     const fs = $('btn-fs');

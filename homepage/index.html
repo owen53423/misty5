@@ -20,6 +20,10 @@
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Misty 5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/bebas-neue-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -111,6 +115,10 @@ h2{font:400 clamp(44px,6vw,68px)/1 var(--head);letter-spacing:2px;transform:skew
 .app-card .btn{font-size:28px;padding:10px 26px 7px}
 .app-card.mine{border-color:var(--yellow);box-shadow:0 0 0 2px var(--yellow) inset}
 .app-file{font:800 12px var(--body);letter-spacing:1px;color:var(--muted, #9fb0d8)}
+.app-steps{margin:0 0 0 20px;font:800 15px/1.6 var(--body);color:#d5e0fb}
+.app-steps li{padding-left:4px;margin-bottom:6px}
+.ios-share{width:20px;height:20px;vertical-align:-4px;color:#7fb6ff}
+.app-small{font-size:13px !important;line-height:1.5 !important;opacity:.85}
 /* how to play */
 .how-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
@@ -232,7 +240,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         <p id="install-tip">Open this page in <b>Chrome</b> or <b>Edge</b> and press <b>INSTALL APP</b>, or the install icon at the right end of the address bar.</p>
       </div>
       <div class="panel app-card" id="app-ios"><h3>IPHONE · IPAD</h3>
-        <p>Open this page in <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</p>
+        <ol class="app-steps">
+          <li>Open this page in <b>Safari</b>.</li>
+          <li>Tap <b>Share</b> <svg class="ios-share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6v10h12V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> at the bottom of the screen (top on iPad).</li>
+          <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        </ol>
+        <p class="app-small">iPhones only install apps from the App Store, so Misty 5 goes on your Home Screen instead: its own icon, full screen, just like an app. Log in to bring your Mist Money with you.</p>
       </div>
     </div>
   </div>

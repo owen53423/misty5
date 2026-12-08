@@ -178,6 +178,7 @@ SITE_HEAD = ('<meta name="description" content="Play Misty 5: a free 3D ski game
              '<meta name="theme-color" content="#13306e">\n<link rel="manifest" href="../manifest.webmanifest">\n'
              '<link rel="icon" type="image/png" sizes="64x64" href="../icons/favicon-64.png">\n'
              '<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">\n'
+             '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black">\n<meta name="apple-mobile-web-app-title" content="Misty 5">\n'
              '<script>window.MISTY_SITE=true;window.MISTY_REPO=' + json.dumps(os.environ.get('GITHUB_REPOSITORY', '')) + ';window.__installEvt=null;window.addEventListener("beforeinstallprompt",function(e){'
              'e.preventDefault();window.__installEvt=e;window.dispatchEvent(new Event("misty-installable"));});</script>')
 page = template.replace('<!--__FONTS__-->', LOCAL_FONTS).replace('<!--__SITEHEAD__-->', SITE_HEAD).replace('/*__GAME__*/', game_js)
