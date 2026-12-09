@@ -249,7 +249,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
             <li>The <b>Misty 5</b> icon is on your Home Screen. Tap it to play full screen.</li>
           </ol>
           <p class="app-small">Your iPhone will call it "Not Verified". That just means it isn't signed with a paid security certificate. All it does is add the Misty 5 icon, and you can remove it any time in Settings › General › VPN &amp; Device Management.</p>
-          <p class="app-small"><b>No download:</b> tap Share, then Add to Home Screen. Either way, log in to bring your Mist Money with you.</p>
+          <p class="app-small"><b>Nothing popped up, or no download:</b> tap Share, then Add to Home Screen. It does the same thing. Either way, log in to bring your Mist Money with you.</p>
         </div>
         <div id="ios-share">
         <ol class="app-steps">
@@ -407,6 +407,16 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   // iPhone: the Home Screen profile if this build made one, otherwise the Share steps
   var clip = document.getElementById('ios-btn');
   document.getElementById(clip.getAttribute('data-href') ? 'ios-share' : 'ios-dl').classList.add('hidden');
+  // GitHub sends the profile as a plain file, but iPhones only offer to install it when it's
+  // labelled as a settings profile, so on iPhone/iPad the button re-labels it first
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  clip.addEventListener('click', function (e) {
+    if (!isIOS || !window.fetch || !window.Blob) return;
+    e.preventDefault();
+    fetch(clip.getAttribute('href')).then(function (r) { if (!r.ok) throw new Error(); return r.blob(); }).then(function (b) {
+      location.href = URL.createObjectURL(new Blob([b], { type: 'application/x-apple-aspen-config' }));
+    }).catch(function () { location.href = clip.getAttribute('href'); });
+  });
   var apk = document.getElementById('apk-btn');
   if (!apk.getAttribute('data-size')) { apk.classList.add('hidden'); document.getElementById('apk-file').textContent = 'The Android app is on its way. Check back soon!'; }
   // put the card for this device first
