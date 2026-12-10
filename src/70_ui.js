@@ -580,7 +580,7 @@ const UI = {
       $('touch').classList.toggle('race', race); this.show('t-race', race);
       for (const id of ['t-left', 't-right', 't-gas', 't-brake', 't-item', 't-hop']) $(id).classList.remove('on');
       $('h-hint').innerHTML = race ? '↑ GAS &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; ← → STEER &nbsp;·&nbsp; E USE ITEM &nbsp;·&nbsp; SPACE HOP (high in the air = trick + turbo) &nbsp;·&nbsp; ESC PAUSE'
-        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; IN AIR: ← → SPIN, ↑ ↓ FLIP, SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
+        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
       this.itemShown = '';
     }
   },
@@ -638,6 +638,10 @@ const UI = {
       $('h-yico').style.left = (f * 100) + '%';
       $('h-ytxt').textContent = gap < 25 ? 'IT\'S RIGHT BEHIND YOU!' : 'YETI ' + Math.round(gap) + ' M BEHIND';
     }
+    // live trick name while you're in the air (completed halves of a spin, completed flips)
+    let at = '';
+    if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch);
+    if (at !== this.airTxt) { const ha = $('h-air'); if (at) ha.textContent = at; ha.classList.toggle('on', !!at); this.airTxt = at; }
     const battle = Game.mode === 'battle';
     if (Race.on) { this.raceHud(); if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label; return; }
     if (battle) {

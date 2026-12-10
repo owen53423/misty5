@@ -90,7 +90,8 @@ function buildRig() {
   // rides (snowmobile, sled, tube, snowboard) at ground level under the air pivot: see 36_rides.js
   r.rideGroup = new THREE.Group(); r.rideGroup.position.y = -0.95; r.air.add(r.rideGroup);
   r.rideKind = 'skis'; r.rideSpin = 0;
-  r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0, aim: 0, aimYaw: 0 };
+  r.A = { crouch: 0, tuck: 0, air: 0, grab: 0, grabType: 'safety', lean: 0, brake: 0, flail: 0, wave: 0, push: 0, skiYaw: 0, look: 0, aim: 0, aimYaw: 0,
+    fold: 0, open: 0, lead: 0, reach: 0, absorb: 0, twist: 0, wobble: 0 };
   return r;
 }
 
@@ -340,17 +341,27 @@ function poseRig(r, P, dt) {
   A.push = P.push || 0;
   A.aim = damp(A.aim, P.aim || 0, 16, dt);
   if (P.aim) A.aimYaw = dampAngle(A.aimYaw, P.aimYaw || 0, 14, dt); else A.aimYaw = damp(A.aimYaw, 0, 6, dt);
+  // trick and terrain body language (see player.updateVisual)
+  A.fold = damp(A.fold, P.fold || 0, 10, dt);
+  A.open = damp(A.open, P.open || 0, 8, dt);
+  A.lead = damp(A.lead, P.lead || 0, 8, dt);
+  A.reach = damp(A.reach, P.reach || 0, 12, dt);
+  A.absorb = damp(A.absorb, P.absorb || 0, 16, dt);
+  A.twist = damp(A.twist, P.twist || 0, 10, dt);
+  A.wobble = damp(A.wobble, P.wobble || 0, 10, dt);
   if (r.rideKind !== 'skis' && A.flail < 0.5) { poseRide(r, P, dt); rigAccessories(r, P, dt, 0.4); return; }
   const tuck = A.tuck, cr = A.crouch, air = A.air, gr = A.grab, fl = A.flail;
-  const pelvisY = lerp(0.9, 0.62, tuck) - cr * 0.24 - air * 0.05 + (P.idle ? 0.01 + Math.sin(r.time * 1.8) * 0.006 : 0);
-  const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02;
-  const spinePitch = lerp(0.28, 1.08, tuck) + cr * 0.32 + air * 0.15 + gr * 0.4 - (P.idle ? 0.2 : 0);
+  const fo = A.fold * (1 - gr * 0.5), op = A.open * (1 - fo), ab = A.absorb, re = A.reach * (1 - fo), wb = A.wobble;
+  const pelvisY = lerp(0.9, 0.62, tuck) - cr * 0.24 - air * 0.05 - ab * 0.26 + re * 0.04 + (P.idle ? 0.01 + Math.sin(r.time * 1.8) * 0.006 : 0);
+  const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02 + ab * 0.05;
+  const spinePitch = lerp(0.28, 1.08, tuck) + cr * 0.32 + air * 0.15 + gr * 0.4 + fo * 0.6 + ab * 0.32 - op * 0.22 - (P.idle ? 0.2 : 0);
   r.pelvis.position.set(0, pelvisY, pelvisZ);
-  r.spine.rotation.set(-spinePitch * (1 - A.aim * 0.5), A.aimYaw * A.aim, -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4);
-  r.neck.rotation.set(spinePitch * 0.75 - 0.08, A.look, 0);
+  r.spine.rotation.set(-spinePitch * (1 - A.aim * 0.5), A.aimYaw * A.aim + A.lead * 0.5 + A.twist * 0.85,
+    -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4 + Math.sin(r.time * 8.5) * wb * 0.2);
+  r.neck.rotation.set(spinePitch * 0.75 - 0.08 - fo * 0.25, A.look + A.lead * 0.35 + A.twist * 0.15, 0);
   r.lean.rotation.z = A.lean;
-  // legs (IK keeps boots on the skis)
-  const footY = RIG.footY + air * 0.22 + gr * 0.16;
+  // legs (IK keeps boots on the skis): knees come up in a tuck, reach down for the landing
+  const footY = RIG.footY + air * 0.22 + gr * 0.16 + fo * 0.3 - re * 0.14 - op * 0.06;
   for (const leg of r.legs) {
     const sd = leg.side;
     let fz = -air * 0.03, fp = 0;
@@ -384,6 +395,11 @@ function poseRig(r, P, dt) {
       else { gp = 1.1; go = 1.15; ge = 0.3; }
       pitch = lerp(pitch, gp, gr); out = lerp(out, go, gr); elbow = lerp(elbow, ge, gr);
     }
+    // tucked flips hug the shins, opening out throws the arms wide, landings and bumps bring them forward
+    if (fo > 0.01) { pitch = lerp(pitch, 1.3, fo); out = lerp(out, 0.14, fo); elbow = lerp(elbow, 1.45, fo); }
+    if (op > 0.01) { pitch = lerp(pitch, 0.45, op); out = lerp(out, 1.25, op); elbow = lerp(elbow, 0.2, op); }
+    if (wb > 0.01) { pitch += Math.sin(r.time * 13 + (sd > 0 ? 0 : Math.PI)) * 0.9 * wb; out += 0.5 * wb; }
+    pitch += ab * 0.35 + re * 0.25;
     if (A.brake > 0.01) { out += 0.3 * A.brake; pitch -= 0.15 * A.brake; }
     if (A.push > 0) pitch += Math.sin(r.time * 9 + (sd > 0 ? 0 : Math.PI)) * 0.6 * A.push;
     if (fl > 0.01) { pitch += Math.sin(r.time * 12 + sd * 3) * 1.6 * fl; out += (1.2 + Math.sin(r.time * 9 + sd) * 0.5) * fl; }

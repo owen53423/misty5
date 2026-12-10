@@ -24,6 +24,8 @@ const SETTINGS = {
   jumpPower: 1,                 // 1 = normal, 1.5 = 50% bigger jumps
   spinSpeed: 7.6,               // how fast you spin in the air
   flipSpeed: 6.6,               // how fast you flip in the air
+  edgeGrip: 1,                  // how hard skis hold in a turn: 1 = like real skis, 1.5 = carve tighter before you skid
+  landingHelp: 1,               // how much your skier helps line up landings: 0 = none, 1 = normal, 2 = lots (0 to 2)
 
   // ---- Blasters ----
   blasterFireRate: 4,           // pistol shots per second while you hold fire (other guns: GUNS in game-items.js)

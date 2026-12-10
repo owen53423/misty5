@@ -223,13 +223,14 @@ const Game = {
     const r = this.run; if (!r || this.mode === 'race') return;
     const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
     const isTrick = t.spinDeg >= 180 || nf > 0 || grabbed || t.airT > 1.5;
-    if (!isTrick) return;
+    if (!isTrick) { if (t.hard) UI.popup('HARD LANDING', '', 'sketchy'); return; }
     let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw);
     if (!name) name = t.airT > 2.4 ? 'MASSIVE AIR' : 'BIG AIR';
     const misty5 = t.flips === 1 && t.spinDeg === 540;
     let pts = 100 * (t.spinDeg / 180) + 450 * nf + (grabbed ? 150 + Math.round(t.grabT * 300) : 0) + Math.round(Math.max(0, t.airT - 0.6) * 120);
     if (misty5) pts += 1200; else if (t.flips > 0 && t.spinDeg >= 540) pts += 400;
-    if (t.result === 'sketchy') pts *= 0.5;
+    // judges like a stomped landing: skis dead straight, no wobble
+    if (t.result === 'sketchy') pts *= 0.5; else if (t.stomp) pts *= 1.2;
     pts = Math.max(50, Math.round(pts / 10) * 10);
     this.addCombo();
     const gain = pts * r.combo;
@@ -238,7 +239,7 @@ const Game = {
     if (t.flips < 0) r.backflips += nf; else if (t.flips > 0) r.frontflips += nf;
     if (t.spinDeg >= 720) r.bigspin++;
     if (grabbed) r.grabs++;
-    const sub = (t.result === 'sketchy' ? 'SKETCHY  ' : '') + '+' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : '');
+    const sub = (t.result === 'sketchy' ? (t.hard ? 'HARD LANDING  ' : 'SKETCHY  ') : t.stomp ? 'STOMPED  ' : '') + '+' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : '');
     const p = player.pos;
     if (misty5) {
       r.misty5++;
@@ -573,7 +574,7 @@ const Game = {
     // speed lines & audio
     const sf = clamp((player.speed - 22) / 18, 0, 1);
     $('fx-speed').style.opacity = (sf * 0.55 + Cam.boost * 0.4).toFixed(3);
-    const carve = clamp(Math.abs(player.turnRate) * player.speed / 35, 0, 1);
+    const carve = Math.max(clamp(Math.abs(player.turnRate) * player.speed / 35, 0, 1), player.skid);
     AudioSys.loops(player.speed, rideKindOf(myEquip()) === 'snowmobile' ? carve * 0.3 : carve, player.grounded, player.state === 'grind', rideKindOf(myEquip()) === 'snowmobile' && player.state !== 'crash');
     FX.spray(player, dt);
     const tr = ITEM[save.equip.trail];

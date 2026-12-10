@@ -329,12 +329,13 @@ const FX = {
   },
   spray(sk, dt) {
     if (!sk.grounded || sk.speed < 4) return;
-    const carve = Math.abs(sk.turnRate) * sk.speed;
-    const amt = clamp(carve / 30, 0, 1) * 0.8 + (sk.input.brake ? 0.9 : 0) + clamp((sk.speed - 18) / 30, 0, 0.3);
+    const carve = Math.abs(sk.turnRate) * sk.speed, skid = sk.skid || 0;
+    const amt = clamp(carve / 30, 0, 1) * 0.8 + (sk.input.brake ? 0.9 : 0) + skid * 1.3 + clamp((sk.speed - 18) / 30, 0, 0.3);
     const n = amt * 90 * dt * Q.particles;
     let cnt = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
     const fx = -Math.sin(sk.heading), fz = -Math.cos(sk.heading);
-    const side = sk.turnRate > 0 ? 1 : -1;
+    // a skid throws snow the way the skis are sliding
+    const side = skid > 0.15 ? sk.skidSide : sk.turnRate > 0 ? 1 : -1;
     while (cnt-- > 0) {
       const back = 0.6 + Math.random() * 0.4, lat = (Math.random() - 0.5) * 0.3;
       const x = sk.pos.x - fx * back + fz * lat, z = sk.pos.z - fz * back - fx * lat;

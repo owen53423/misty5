@@ -183,6 +183,9 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .yeti-me{position:absolute;right:-6px;top:50%;width:26px;height:26px;transform:translate(0,-50%);border-radius:50%;background:var(--yellow);border:3px solid #fff}
 .yeti-txt{font:800 13px var(--body);letter-spacing:2px;margin-top:8px;text-shadow:0 2px 6px rgba(0,0,0,.6)}
 .hud-popups{position:absolute;left:50%;top:30%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
+/* live trick readout while you're in the air */
+.hud-air{position:absolute;left:50%;top:46%;transform:translateX(-50%);font:400 38px/1 var(--head);letter-spacing:2px;color:#fff;text-shadow:0 3px 0 rgba(20,40,110,.6),0 6px 18px rgba(0,0,0,.4);white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none}
+.hud-air.on{opacity:1;transition:opacity .08s}
 .pop{font:400 46px/1 var(--head);letter-spacing:1.5px;text-align:center;white-space:nowrap;color:#fff;text-shadow:0 3px 0 rgba(20,40,110,.75),0 6px 22px rgba(0,0,0,.45);animation:popIn .35s cubic-bezier(.2,1.6,.4,1) both, popOut .5s ease-in 1.5s forwards}
 .pop small{display:block;font:900 20px var(--body);letter-spacing:1px;color:var(--yellow);margin:2px auto 0;white-space:normal;max-width:min(640px,92vw)}
 .pop.sketchy small{color:#ffb4b4}
@@ -198,7 +201,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .hud-center{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:400 150px/1 var(--head);color:#fff;text-shadow:0 6px 0 rgba(20,40,110,.7),0 12px 40px rgba(0,0,0,.4);white-space:nowrap;text-align:center}
 .hud-center.warn{font-size:64px;color:#ff5577;text-shadow:0 4px 0 #5a0016,0 10px 30px rgba(0,0,0,.5)}
 .hud-center small{display:block;font:900 18px var(--body);letter-spacing:3px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
-.hud-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font:800 12px var(--body);letter-spacing:.5px;color:rgba(255,255,255,.88);background:rgba(4,10,30,.5);padding:7px 14px;border-radius:9px;white-space:nowrap;transition:opacity .6s}
+.hud-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font:800 12px var(--body);letter-spacing:.5px;color:rgba(255,255,255,.88);background:rgba(4,10,30,.5);padding:7px 14px;border-radius:9px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;transition:opacity .6s}
+@media (max-width:1180px){.hud-hint{white-space:normal;text-align:center;width:max-content;line-height:1.5}}
 .hud-pause{position:absolute;left:50%;top:14px;transform:translateX(-50%);pointer-events:auto;width:44px;height:44px;border-radius:12px;background:rgba(4,10,30,.55);border:2px solid var(--line);font:900 16px var(--body)}
 .hud-fps{position:absolute;left:20px;bottom:14px;font:800 12px var(--body);opacity:.7}
 .hud-mm{display:flex;align-items:center;gap:6px;font:900 18px var(--body);background:rgba(5,12,34,.6);padding:5px 12px 5px 8px;border-radius:99px;border:2px solid rgba(111,242,226,.4)}
@@ -249,7 +253,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
   .modal-side{padding:14px 18px 18px}
   .modal-name{font-size:40px}
   .hud-speed{font-size:46px} .hud-dist{font-size:26px} .hud-score{font-size:30px}
-  .pop{font-size:32px} .pop.mega{font-size:64px}
+  .pop{font-size:32px} .pop.mega{font-size:64px} .hud-air{font-size:28px;top:44%}
   .hud-center{font-size:110px}
   .hud-hint{display:none}
   .hud-yeti{top:64px}
@@ -294,7 +298,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
   .chips{flex-wrap:nowrap;overflow-x:auto}
   .chip{white-space:nowrap}
   .records{display:none}
-  .pop{font-size:30px}.pop.mega{font-size:58px}.pop small{font-size:15px}.pop.mega small{font-size:18px}
+  .pop{font-size:30px}.pop.mega{font-size:58px}.pop small{font-size:15px}.pop.mega small{font-size:18px}.hud-air{font-size:26px}
   .play-btn{font-size:36px;padding:8px 30px 6px}
   .play-right{bottom:12px;right:14px}
   .equipped{font-size:16px}
@@ -410,7 +414,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .race-map{padding:8px 12px;border-radius:10px;background:linear-gradient(90deg,rgba(251,146,60,.28),rgba(124,58,237,.25));border:2px solid rgba(251,146,60,.6)}
 .race-map b{display:block;font:400 22px var(--head);letter-spacing:1px}
 .race-map small{display:block;font:800 12px var(--body);color:var(--muted);letter-spacing:1px}
-#hud.race .hud-dist,#hud.race .hud-zone-name,#hud.race .hud-score,#hud.race .hud-combo,#hud.race .hud-mm,#hud.race .hud-gun,#hud.race #h-party{display:none}
+#hud.race .hud-dist,#hud.race .hud-zone-name,#hud.race .hud-score,#hud.race .hud-combo,#hud.race .hud-mm,#hud.race .hud-gun,#hud.race #h-party,#hud.race .hud-air{display:none}
 #hud.race .hud-speed{font-size:44px}
 .hud-race{margin-top:6px;pointer-events:none}
 .hr-place{font:400 76px/0.9 var(--head);color:var(--yellow);text-shadow:0 4px 0 #7c2d12,0 8px 22px rgba(0,0,0,.45);white-space:nowrap}
@@ -507,9 +511,10 @@ input[type=range]{width:160px;accent-color:#ffd93b}
       <div class="yeti-txt" id="h-ytxt">YETI 150 M BEHIND</div>
     </div>
     <div class="hud-zone" id="h-zone"></div>
+    <div class="hud-air" id="h-air"></div>
     <div class="hud-popups" id="h-popups"></div>
     <div class="hud-center" id="h-center"></div>
-    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; IN AIR: ← → SPIN, ↑ ↓ FLIP, SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE</div>
+    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE</div>
     <button class="hud-pause" id="h-pause" title="Pause">II</button>
     <div class="hud-fps hidden" id="h-fps"></div>
   </div>
@@ -519,7 +524,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     <button class="t-btn" id="t-grab">GRAB</button>
     <button class="t-btn" id="t-fire">FIRE</button>
     <button class="t-btn" id="t-jump">JUMP</button>
-    <div id="t-help">Drag left side: steer · up = tuck · down = brake. In air: drag to spin &amp; flip.</div>
+    <div id="t-help">Drag left side: steer · up = tuck · down = brake. Leaving a jump: drag to spin &amp; flip (longer = more).</div>
     <div id="t-race" class="hidden">
       <button class="t-rb" id="t-left" aria-label="Steer left">◀</button>
       <button class="t-rb" id="t-right" aria-label="Steer right">▶</button>
@@ -718,7 +723,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <div class="row"><span>Show FPS</span><div class="seg" id="set-fps"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row"><span>Show me on the leaderboard</span><div class="seg" id="set-lb"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px"><span>Controls</span>
-          <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · In the air: ← → spin, ↑ ↓ flip, SHIFT / F grab (direction picks the grab) · E, X or click: fire your blaster · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
+          <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · Off a jump: hold ← → to spin, ↑ ↓ to flip as you leave the lip (hold longer = more rotation), SHIFT / F grab (direction picks the grab). ↓ brakes with a hockey stop, and turning hard at speed skids and scrubs speed · E, X or click: fire your blaster · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
         <div class="row hidden" id="row-install"><span>Install Misty 5 as an app</span><button class="btn small blue" id="btn-install"><span>INSTALL</span></button></div>
         <div class="row hidden" id="row-ios"><span>Put Misty 5 on your Home Screen</span><a class="btn small blue" href="../download/Misty5.mobileconfig" style="text-decoration:none"><span>GET IT</span></a></div>
         <div class="row hidden" id="row-getapp"><span>Get the Android app</span><a class="btn small blue" href="../#app" target="_blank" rel="noopener" style="text-decoration:none"><span>GET IT</span></a></div>

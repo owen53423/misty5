@@ -113,6 +113,8 @@ for (const [k, v] of Object.entries(out.SETTINGS)) {
   else if (!num(v)) stop('In game-settings.js, ' + k + ' has to be a number (it is ' + JSON.stringify(v) + ').');
 }
 if (out.SETTINGS.raceLaps < 1 || out.SETTINGS.raceLaps > 9) stop('In game-settings.js, raceLaps has to be between 1 and 9.');
+if (!(out.SETTINGS.edgeGrip >= 0.3 && out.SETTINGS.edgeGrip <= 3)) stop('In game-settings.js, edgeGrip has to be between 0.3 and 3 (1 is normal).');
+if (!(out.SETTINGS.landingHelp >= 0 && out.SETTINGS.landingHelp <= 2)) stop('In game-settings.js, landingHelp has to be between 0 and 2 (1 is normal).');
 const items = out.ITEMS.map((i) => ({ id: i.id, name: i.name, rarity: i.rarity, type: i.type, price: out.itemPrice(i), holiday: !!i.holiday, def: !!i.def, always: !!i.always, luxe: !!i.luxe, exclusive: !!i.exclusive, pass: !!i.pass }));
 process.stdout.write(JSON.stringify({ settings: out.SETTINGS, items }));
 """

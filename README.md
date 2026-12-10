@@ -20,13 +20,13 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 
 | File | What's in it |
 | --- | --- |
-| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Race mode (laps, bots, prizes, online race players and reward), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
+| `game-settings.js` | The easy knobs: starting Mist Money, Yeti speed and when it wakes up, top speed, jumps, spins, edge grip, landing help, blaster fire rate, mystery boxes, Battle mode (length, hearts, bots, rewards), Race mode (laps, bots, prizes, online race players and reward), Mist Token chance, Battle Pass price, and the Support-a-Creator codes |
 | `game-items.js` | Every skin: outfits, skis, trails, hats, blasters and rides (snowmobile, sled, tube, snowboard), with their colours, rarity and optional exact `price`. Also the Vault skin, Mist Token and creator-code rewards, Battle Pass rewards, `GUNS` (how each gun shoots) and `RIDES` (how each ride handles) |
 | `src/05_maps.js` | The maps: Misty Peak, Mt. Rose, Shred Park and the Frosty Raceway race track (zone names, steepness, trees, jumps and rails, Lake Tahoe, sign names, lap length) |
 | `src/62_pass.js` | The Battle Pass tiers and what each one gives |
 | `homepage/index.html` | The website's front page |
 | `src/game.html` | The game's menus, buttons and colours (HTML and CSS) |
-| `src/50_player.js` | How the skier moves, jumps, grinds and does tricks |
+| `src/50_player.js` | How the skier moves (carving, skids, hockey stops), jumps, grinds and does tricks (the throw off the lip, tucking and spotting the landing) |
 | `src/55_yeti.js` | The Yeti |
 | `src/57_blaster.js` | Blasters, shots, balloons, mystery box guns |
 | `src/36_rides.js` | Snowmobile, sled, tube and snowboard models and rider poses |
