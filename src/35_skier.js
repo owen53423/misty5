@@ -56,9 +56,12 @@ function buildRig() {
   r.spine = new THREE.Group(); r.spine.position.y = 0.04; r.pelvis.add(r.spine);
   r.spine.add(rigMesh(SK_GEO.torso, mats.jacket), rigMesh(SK_GEO.hem, mats.jacket), rigMesh(SK_GEO.collar, mats.gaiter));
   r.neck = new THREE.Group(); r.neck.position.y = 0.47; r.spine.add(r.neck);
-  r.neck.add(rigMesh(SK_GEO.neck, mats.gaiter));
+  r.neckMesh = rigMesh(SK_GEO.neck, mats.gaiter); r.neck.add(r.neckMesh);
   r.head = new THREE.Group(); r.head.position.y = 0.12; r.neck.add(r.head);
-  r.head.add(rigMesh(SK_GEO.head, mats.gaiter), rigMesh(SK_GEO.helmet, mats.helmet), rigMesh(SK_GEO.goggle, mats.lens), rigMesh(SK_GEO.strap, mats.strap), rigMesh(SK_GEO.gaiter, mats.gaiter));
+  r.headMesh = rigMesh(SK_GEO.head, mats.gaiter);
+  // helmet, goggles and neck gaiter: hidden by outfits with face: true
+  r.mask = [rigMesh(SK_GEO.helmet, mats.helmet), rigMesh(SK_GEO.goggle, mats.lens), rigMesh(SK_GEO.strap, mats.strap), rigMesh(SK_GEO.gaiter, mats.gaiter)];
+  r.head.add(r.headMesh, ...r.mask);
   r.hatSlot = new THREE.Group(); r.hatSlot.position.y = 0.105; r.head.add(r.hatSlot);
   r.extras = new THREE.Group(); r.spine.add(r.extras);
   r.headExtras = new THREE.Group(); r.head.add(r.headExtras);
@@ -179,6 +182,15 @@ const stdMat = (color, o) => new THREE.MeshStandardMaterial(Object.assign({ colo
 function buildExtras(r, L) {
   clearGroup(r.extras); clearGroup(r.headExtras); clearGroup(r.hipExtras);
   r.cape = null;
+  // face: true = no helmet, goggles or gaiter, just a cartoon face (skin + hair colours)
+  const bare = !!L.face;
+  for (const m of r.mask) m.visible = !bare;
+  if (bare) {
+    if (!r.skinMat) r.skinMat = stdMat('#f1c6a4', { roughness: 0.75 });
+    r.skinMat.color.set(L.skin || '#f1c6a4');
+    r.headMesh.material = r.neckMesh.material = r.skinMat;
+    buildFace(r.headExtras, L);
+  } else r.headMesh.material = r.neckMesh.material = r.mats.gaiter;
   const ex = L.extras || [];
   if (ex.includes('backpack')) {
     const b = rigMesh(new THREE.BoxGeometry(0.27, 0.32, 0.13), stdMat(L.pat3 || L.gaiter));
@@ -216,6 +228,24 @@ function buildExtras(r, L) {
     r.extras.add(cape);
     r.cape = cape;
   }
+}
+// a simple cartoon face on the head sphere (radius 0.105, looking down -z) plus hair on top
+function buildFace(H, L) {
+  const add = (geo, mat, x, y, z) => { const m = rigMesh(geo, mat); m.position.set(x, y, z); H.add(m); return m; };
+  const dark = stdMat('#1f2430', { roughness: 0.4 }), skin = stdMat(L.skin || '#f1c6a4', { roughness: 0.75 });
+  const hair = stdMat(L.hair || '#4a3426', { roughness: 0.85 });
+  for (const sg of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.0145, 10, 8), dark, sg * 0.036, 0.018, -0.096);                       // eyes
+    add(new THREE.BoxGeometry(0.036, 0.009, 0.012), hair, sg * 0.037, 0.047, -0.094).rotation.z = sg * -0.12;  // brows
+    add(new THREE.SphereGeometry(0.022, 10, 8).scale(0.55, 1, 0.8), skin, sg * 0.104, 0.004, 0.004);    // ears
+  }
+  add(new THREE.SphereGeometry(0.015, 10, 8), skin, 0, -0.004, -0.107);                                   // nose
+  const smile = add(new THREE.TorusGeometry(0.03, 0.0055, 6, 14, Math.PI).rotateZ(Math.PI), stdMat('#7a2e2e', { roughness: 0.5 }), 0, -0.03, -0.097);
+  smile.rotation.x = 0.35;
+  // hair: a cap tipped back (high at the front, low at the back) and a swept-up front
+  add(new THREE.SphereGeometry(0.113, 22, 12, 0, TAU, 0, Math.PI * 0.5).rotateX(0.45), hair, 0, 0.006, 0.004);
+  add(new THREE.SphereGeometry(0.07, 14, 10).scale(1.12, 0.62, 0.82), hair, 0, 0.086, -0.052).rotation.x = -0.6;
+  for (const sg of [-1, 1]) add(new THREE.SphereGeometry(0.05, 12, 8).scale(0.7, 0.9, 1.3), hair, sg * 0.072, 0.05, 0.03);   // sides
 }
 function buildHat(r, hat) {
   clearGroup(r.hatSlot);

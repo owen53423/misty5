@@ -26,6 +26,7 @@
 //    glow: true  makes patterns glow · metal: true  shiny jacket
 //    mirror: true  mirrored goggles · helmetMetal: true  shiny helmet
 //    extras: backpack gumdrops beak tail horns marshmallows antenna cape
+//    face: true  no helmet, goggles or neck gaiter: a cartoon face instead (skin, hair = colours)
 //    cape: colour of the cape
 //  Skis look:   base colour, pat, c1, c2 (pattern colours), glow: true, metal: true
 //    patterns: stripe wood checker diag bolt flames ribbon rainbow galaxy gold iridescent
@@ -196,8 +197,8 @@ const ITEMS = [
   { id: 'o_rainbow', type: 'outfit', name: 'Rainbow Rider', rarity: 'mythic', exclusive: true, codeOnly: true, desc: 'Creator code exclusive. Every colour, all at once.',
     look: { jacket: '#ffffff', jacketPat: 'prism', pants: '#ffffff', pantsPat: 'prism', gloves: '#ffffff', helmet: '#ffffff', helmetPat: 'rainbow', helmetMetal: true, lens: '#ff3fa4', mirror: true, gaiter: '#111827', boots: '#ffffff', glow: true, extras: ['cape'], cape: '#a35cff' } },
   // Creator code reward (code PJS in game-settings.js)
-  { id: 'o_pj', type: 'outfit', name: "PJ's Fit", rarity: 'mythic', exclusive: true, codeOnly: true, desc: 'Creator code exclusive. Crisp lavender checks, silver up top, all business on the mountain.',
-    look: { jacket: '#eceaff', jacketPat: 'gingham', pat2: '#7c84ea', pants: '#2b3242', gloves: '#2b3242', helmet: '#cfd4dc', helmetMetal: true, lens: '#5b8cff', mirror: true, gaiter: '#3a4256', boots: '#1f2430' } },
+  { id: 'o_pj', type: 'outfit', name: "PJ's Fit", rarity: 'mythic', exclusive: true, codeOnly: true, desc: 'Creator code exclusive. Crisp lavender checks, silver hair, no helmet needed.',
+    look: { jacket: '#eceaff', jacketPat: 'gingham', pat2: '#7c84ea', pants: '#2b3242', gloves: '#2b3242', helmet: '#cfd4dc', lens: '#5b8cff', gaiter: '#eceaff', boots: '#1f2430', face: true, skin: '#f0c3a2', hair: '#d3d6dc' } },
   // Mist Token reward (never sold)
   { id: 'o_token', type: 'outfit', name: 'Token Royale', rarity: 'mythic', exclusive: true, desc: 'Proof you found a Mist Token. 1 in 100,000.',
     look: { jacket: '#ffcc33', jacketPat: 'gold', pants: '#3b2a6b', pantsPat: 'iridescent', gloves: '#a855f7', helmet: '#ffcc33', helmetMetal: true, lens: '#a855f7', mirror: true, gaiter: '#3b2a6b', boots: '#a855f7', glow: true, extras: ['cape'], cape: '#a855f7' } },
