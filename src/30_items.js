@@ -38,6 +38,14 @@ function patternTexture(kind, base, c2, c3, w = 256, h = 128) {
     case 'stripes':
       g.fillStyle = c2; for (const y of [0.28, 0.36, 0.62, 0.7]) g.fillRect(0, y * h, w, h * 0.035);
       break;
+    case 'gingham':
+      // checked shirt: see-through bands both ways, darker where they cross
+      // (the jacket stretches the picture up and down, so the rows are packed tighter to look square)
+      g.fillStyle = c2; g.globalAlpha = 0.55;
+      for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 8, h);
+      for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 3);
+      g.globalAlpha = 1;
+      break;
     case 'diag':
       g.fillStyle = c2;
       for (let x = -h; x < w + h; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 16, 0); g.lineTo(x + 16 + h, h); g.lineTo(x + h, h); g.fill(); }

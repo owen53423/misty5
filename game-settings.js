@@ -70,6 +70,7 @@ const SETTINGS = {
 const CREATOR_CODES = {
   DOG53: 400000,
   OWENISTHEBEST: 'o_rainbow',
+  PJS: 'o_pj',                  // typing pj's works too: spaces and punctuation are ignored
 };
 
 // ---- Admins ----
