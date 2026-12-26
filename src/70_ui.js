@@ -155,10 +155,12 @@ const UI = {
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the mode'); return; }
       document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x === b));
       Game.setMode(b.dataset.mode); this.refreshRecords(); this.refreshMaps(); this.refreshParty(); Net.sendLobby();
+      if (Game.mode === 'trick') this.toast('TRICK BATTLE', SETTINGS.trickBattleSeconds + ' seconds. The judges score every trick and your best 3 count. ' + (Net.inParty() ? 'Everyone in the party battles: highest total wins ' + fmt(SETTINGS.trickBattleWinBonus) + ' Mist Money!' : 'Play it with a friend in a party for a 1v1!'));
       if (Game.mode === 'race') this.toast('RACE', Net.inParty() ? 'Online race: everyone in the party races. You need ' + SETTINGS.onlineRaceMinPlayers + ' players, and each race pays ' + fmt(SETTINGS.onlineRaceReward) + ' Mist Money!' : 'You on a snowmobile against ' + SETTINGS.raceBots + ' computer racers. ' + SETTINGS.raceLaps + ' laps!');
     }));
     $('mode-race-sub').textContent = 'Snowmobile race, ' + SETTINGS.raceLaps + ' laps vs ' + SETTINGS.raceBots + ' bots. In a party of ' + SETTINGS.onlineRaceMinPlayers + '+ it\'s an online race that pays ' + fmt(SETTINGS.onlineRaceReward) + ' Mist Money!';
     $('race-map-sub').textContent = SETTINGS.raceLaps + ' LAPS · ? BOXES · BOOST PADS · BIG AIR';
+    $('mode-trick-sub').textContent = SETTINGS.trickBattleSeconds + ' seconds, your best 3 judged tricks count. 1v1 your friends in a party!';
     document.querySelectorAll('#weather .chip').forEach((b) => b.addEventListener('click', () => {
       AudioSys.init(); AudioSys.play('click');
       if (Net.inParty() && !Net.isHost) { this.toast('PARTY', 'The party leader picks the conditions'); return; }
@@ -194,6 +196,7 @@ const UI = {
     $('r-shop').addEventListener('click', () => { AudioSys.play('click'); Game.toLobby('shop'); });
     $('r-lobby').addEventListener('click', () => { AudioSys.play('click'); Game.toLobby('play'); });
     $('r-share').addEventListener('click', () => this.share());
+    Replay.initUI();
     // battle pass
     $('bp-buy').addEventListener('click', () => this.buyPass());
     // creator code
@@ -334,6 +337,7 @@ const UI = {
         if (!$(scr).classList.contains('hidden')) { $(btn).click(); return true; }
       }
       if (Game.state === 'playing' || Game.state === 'countdown' || Game.state === 'paused') { Game.togglePause(); return true; }
+      if (Game.state === 'replay') { Replay.close(); return true; }
       if (Game.state === 'results') { Game.toLobby('play'); return true; }
       if (Game.state === 'lobby' && this.tab && this.tab !== 'play') { this.setTab('play'); return true; }
       return false;
@@ -372,9 +376,9 @@ const UI = {
     document.querySelectorAll('#maps .chip').forEach((x) => x.classList.toggle('active', x.dataset.map === MAP.id));
   },
   refreshRecords() {
-    const battle = Game.mode === 'battle', race = Game.mode === 'race';
-    $('rec-dist').previousElementSibling.textContent = race ? 'BEST LAP' : battle ? 'MOST KOs' : 'BEST RUN';
-    $('rec-dist').textContent = race ? (save.best.lap ? clockMs(save.best.lap) : '-') : battle ? fmt(save.best.battle) : fmt(Game.mode === 'free' ? save.best.free : save.best.yeti) + ' M';
+    const battle = Game.mode === 'battle', race = Game.mode === 'race', trick = Game.mode === 'trick';
+    $('rec-dist').previousElementSibling.textContent = race ? 'BEST LAP' : battle ? 'MOST KOs' : trick ? 'BEST 3 TRICKS' : 'BEST RUN';
+    $('rec-dist').textContent = race ? (save.best.lap ? clockMs(save.best.lap) : '-') : battle ? fmt(save.best.battle) : trick ? (save.best.trick || 0).toFixed(1) : fmt(Game.mode === 'free' ? save.best.free : save.best.yeti) + ' M';
     $('rec-score').previousElementSibling.textContent = race ? 'RACE WINS' : 'BEST SCORE';
     $('rec-score').textContent = fmt(race ? save.stats.raceWins : save.best.score);
     $('rec-m5').textContent = fmt(save.stats.misty5);
@@ -573,14 +577,15 @@ const UI = {
     if (on) {
       const race = Game.mode === 'race';
       $('h-popups').innerHTML = ''; $('h-center').textContent = ''; $('h-hint').style.opacity = isTouch ? 0 : 1; this.show('h-yeti', false); $('h-combo').textContent = '';
-      $('h-feed').innerHTML = ''; this.show('h-battle', Game.mode === 'battle'); this.hearts = -1;
+      $('h-feed').innerHTML = ''; this.show('h-battle', Game.mode === 'battle' || Game.mode === 'trick'); this.hearts = -1;
       $('hud').classList.toggle('battle', Game.mode === 'battle');
+      $('hud').classList.toggle('trick', Game.mode === 'trick'); $('touch').classList.toggle('trick', Game.mode === 'trick');
       $('hud').classList.toggle('race', race);
       this.show('h-race', race); this.show('h-item', race); this.show('h-rlist', race); if (race) $('h-party').classList.add('hidden');
       $('touch').classList.toggle('race', race); this.show('t-race', race);
       for (const id of ['t-left', 't-right', 't-gas', 't-brake', 't-item', 't-hop']) $(id).classList.remove('on');
       $('h-hint').innerHTML = race ? '↑ GAS &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; ← → STEER &nbsp;·&nbsp; E USE ITEM &nbsp;·&nbsp; SPACE HOP (high in the air = trick + turbo) &nbsp;·&nbsp; ESC PAUSE'
-        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; C CORK (hold while spinning) &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
+        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; C CORK (hold while spinning)' + (Game.mode === 'trick' ? '' : ' &nbsp;·&nbsp; E FIRE') + ' &nbsp;·&nbsp; ESC PAUSE';
       this.itemShown = '';
     }
   },
@@ -642,8 +647,14 @@ const UI = {
     let at = '';
     if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch, sk.corkOn);
     if (at !== this.airTxt) { const ha = $('h-air'); if (at) ha.textContent = at; ha.classList.toggle('on', !!at); this.airTxt = at; }
-    const battle = Game.mode === 'battle';
+    const battle = Game.mode === 'battle', trick = Game.mode === 'trick';
     if (Race.on) { this.raceHud(); if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label; return; }
+    if (trick) {
+      const tl = $('h-btime');
+      tl.textContent = clockText(run.timeLeft);
+      tl.classList.toggle('low', run.timeLeft <= 10);
+      $('h-best3').textContent = (run.best3 || 0).toFixed(1);
+    }
     if (battle) {
       const tl = $('h-btime');
       tl.textContent = clockText(run.timeLeft);
@@ -667,6 +678,8 @@ const UI = {
         const box = $('h-party'); box.classList.remove('hidden'); box.innerHTML = '';
         if (battle) {
           for (const row of battleBoard().slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.me ? 'YOU' : row.name)); d.appendChild(el('span', null, row.elims + ' KO')); box.appendChild(d); }
+        } else if (trick) {
+          for (const row of trickBoard().slice(0, 6)) { const d = el('div', row.me ? 'me' : ''); d.appendChild(el('span', null, row.me ? 'YOU' : row.name)); d.appendChild(el('span', null, row.best3.toFixed(1))); box.appendChild(d); }
         } else {
           const rows = [{ n: 'YOU', d: run.dist, me: true }];
           for (const p of Net.peers.values()) if (p.mode === 'run') rows.push({ n: p.name, d: p.dist });
@@ -725,6 +738,7 @@ const UI = {
   },
   // ---------- results ----------
   showResults(r) {
+    this.show('r-replay', Replay.has());
     this.show('s-results', true);
     $('r-reason').textContent = r.reason;
     $('r-dist').textContent = r.head || fmt(r.dist) + ' M';
@@ -735,7 +749,7 @@ const UI = {
     for (const [label, val, mm] of r.lines) {
       const ln = el('div', 'res-line');
       ln.appendChild(el('span', null, label + (val !== '' ? '  ·  ' + val : '')));
-      const right = el('span'); right.appendChild(el('i', 'mm-ico')); right.appendChild(document.createTextNode('+' + fmt(mm)));
+      const right = el('span'); if (mm !== null) { right.appendChild(el('i', 'mm-ico')); right.appendChild(document.createTextNode('+' + fmt(mm))); }
       ln.appendChild(right); lines.appendChild(ln);
     }
     const tot = $('r-total');
@@ -750,6 +764,7 @@ const UI = {
   refreshPartyResults() {
     const box = $('r-party');
     const battle = this.lastResult && this.lastResult.mode === 'battle', race = this.lastResult && this.lastResult.mode === 'race' && Race.on;
+    const trick = this.lastResult && this.lastResult.mode === 'trick';
     if ((!Net.inParty() && !battle && !race) || $('s-results').classList.contains('hidden')) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden'); box.innerHTML = '';
     if (race) {
@@ -768,6 +783,16 @@ const UI = {
         const d = el('div', 'rp' + (row.me ? ' me' : ''));
         d.appendChild(el('span', null, (i + 1) + '. ' + row.name));
         d.appendChild(el('span', null, row.elims + ' KO · ' + row.deaths + ' OUT' + (row.done ? '' : ' · still playing')));
+        box.appendChild(d);
+      });
+      return;
+    }
+    if (trick) {
+      box.appendChild(el('div', 'panel-title', 'TRICK BATTLE · PARTY ' + Net.code));
+      trickBoard().forEach((row, i) => {
+        const d = el('div', 'rp' + (row.me ? ' me' : ''));
+        d.appendChild(el('span', null, (i + 1) + '. ' + row.name));
+        d.appendChild(el('span', null, row.best3.toFixed(1) + (row.done ? '' : ' · still riding')));
         box.appendChild(d);
       });
       return;
@@ -984,6 +1009,8 @@ const UI = {
       ? 'I got ' + ordinal(r.place).toLowerCase() + ' place' + (r.raceTime ? ' in ' + clockMs(r.raceTime) : '') + ' in a MISTY 5 snowmobile race' + (r.online ? ' against my friends' : '') + '. Can you beat it? 🏁'
       : r.mode === 'battle'
       ? 'I got ' + r.elims + ' knockout' + (r.elims === 1 ? '' : 's') + (r.won ? ' and WON' : '') + ' in a MISTY 5 ski battle. Can you beat it? 🏔️'
+      : r.mode === 'trick'
+      ? 'I scored ' + (r.best3 || 0).toFixed(1) + ' with my best 3 tricks' + (r.won ? ' and WON' : '') + ' in a MISTY 5 trick battle' + (r.bestTrick ? ', including a ' + r.bestTrick : '') + '. Can you beat it? 🏔️'
       : 'I skied ' + fmt(r.dist) + ' m in MISTY 5' + (r.bestTrick ? ' and landed a ' + r.bestTrick : '') + (r.mode === 'yeti' ? ' before the Yeti got me' : '') + '. Can you beat it? 🏔️';
     const url = SITE ? siteURL() : '';
     const full = url ? msg + ' ' + url : msg;

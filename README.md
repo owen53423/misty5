@@ -32,6 +32,7 @@ To watch it update, open the **Actions** tab: a yellow dot means it's building, 
 | `src/57_blaster.js` | Blasters, shots, balloons, mystery box guns |
 | `src/36_rides.js` | Snowmobile, sled, tube and snowboard models and rider poses |
 | `src/58_bots.js` | The computer skiers in Battle mode |
+| `src/63_replay.js` | Replays: records every run, plays your best tricks back with slow motion, and saves clips as videos |
 | `src/59_race.js` | Race mode: laps, places, items, computer racers, online races |
 | `src/68_leaderboard.js` | The worldwide leaderboard tab (categories, who shows up) |
 | `android/` | The Android app: a full-screen window that plays the game from the website |
@@ -54,6 +55,8 @@ Open `game-items.js`, copy one of the item lines, give the copy a new `id` and `
 - **Rides:** add an item with `type: 'ride'`, a `look.kind` (`snowmobile`, `sled`, `tube`, `snowboard`) and your colours. `always: true` keeps it in the shop's RIDES section and `price: 40000` sets an exact price. `RIDES` in `game-items.js` sets speed, engine, steering, grip, jump and spin for each kind.
 - **Guns:** `GUNS` in `game-items.js` sets fire rate, damage, ammo and how often mystery boxes give each one. A blaster with `gun: 'sniper'` in its look starts you with that gun.
 - **Battle mode:** `battleSeconds`, `battleHearts`, `battleBots` and the rewards in `game-settings.js`.
+- **Trick Battle:** `trickBattleSeconds` (how long it lasts) and `trickBattleWinBonus` (Mist Money for beating your friends) in `game-settings.js`. Your best 3 judged tricks count.
+- **Cork key and judges:** hold C (or the CORK button on a phone) while you spin. The judges' formula is `judgeTrick` in `src/90_main.js`.
 - **Race mode:** `raceLaps`, `raceBots`, `raceRewards` (Mist Money for 1st, 2nd, 3rd...), `onlineRaceMinPlayers` and `onlineRaceReward` in `game-settings.js`. The item odds are `RACE_ODDS` in `src/59_race.js`, and where the boost pads, ? boxes and jump go on the track is `RACE_LAYOUT` in `src/10_terrain.js`.
 - **Android app:** GitHub builds `android/` into `download/Misty5.apk` on the website whenever something in `android/` changes, or when you press **Run workflow** on **Build the Android app** in the Actions tab. The app plays the game from the website, so game updates show up in it without a new download. Each build gets a new signing key unless you add the secrets `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`, so after a rebuild people uninstall the old app before installing the new one. iPhones can't install app files from websites, so the iPhone download (`download/Misty5.mobileconfig`, made by `build.py`) adds the Misty 5 icon to the Home Screen instead, and it opens the game full screen.
 - **Leaderboard:** the categories are `LB_CATS` in `src/68_leaderboard.js`. Players show up with their random party name (never a typed name), and anyone can hide themselves in Settings.

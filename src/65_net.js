@@ -117,7 +117,7 @@ const Net = {
     pr.mode = 'run';
     pr.buf.push({ t: now, d });
     if (pr.buf.length > 12) pr.buf.shift();
-    pr.dist = d[20] || 0; pr.score = d[21] || 0; pr.inv = !!d[23]; pr.elims = +d[24] || 0; pr.deaths = +d[25] || 0;
+    pr.dist = d[20] || 0; pr.score = d[21] || 0; pr.inv = !!d[23]; pr.elims = +d[24] || 0; pr.deaths = +d[25] || 0; pr.best3 = clamp(+d[33] || 0, 0, 300);
     // races: finish time (1/100 s, 0 = still racing) and star power
     pr.raceFin = +d[26] > 0 ? +d[26] / 100 : null; pr.raceStar = !!((+d[27] || 0) & 1);
   },
@@ -165,13 +165,13 @@ const Net = {
         break;
       case 'token': UI.toast('MIST TOKEN!', pr.name + ' found a Mist Token!'); AudioSys.play('checkpoint'); break;
       case 'rball': case 'rice': case 'rpop': case 'rblz': case 'rbox': case 'rfin': Race.onNet(id, pr, d); break;
-      case 'end': this.ends.set(id, { dist: +d.dist || 0, score: +d.score || 0, elims: +d.elims || 0, deaths: +d.deaths || 0 }); UI.refreshPartyResults(); break;
+      case 'end': this.ends.set(id, { dist: +d.dist || 0, score: +d.score || 0, elims: +d.elims || 0, deaths: +d.deaths || 0, best3: clamp(+d.b3 || 0, 0, 300) }); UI.refreshPartyResults(); break;
       default: break;
     }
   },
   applyLobby(d) {
     if (MAPS[d.map] && d.map !== MAP.id && Game.state !== 'playing') { applyMap(d.map); UI.toast(MAP.name, 'Your party leader picked this map'); }
-    if (['yeti', 'free', 'battle', 'race'].includes(d.mode)) Game.mode = d.mode;
+    if (['yeti', 'free', 'battle', 'race', 'trick'].includes(d.mode)) Game.mode = d.mode;
     if (d.w === 'random' || PRESETS[d.w]) Game.weather = d.w;
     this.startWeather = PRESETS[d.pw] ? d.pw : '';
     UI.refreshLobbyChoices();
@@ -215,14 +215,16 @@ const Net = {
   // I got knocked out: tell the shooter, and everyone else for their kill feed
   sendKnockout(byId, byName) { if (!this.room) return; this.sendEvent({ k: 'elim' }, byId); this.sendEvent({ k: 'feed', a: String(byName).slice(0, 24) }); },
   onLocalStart() { if (this.room && this.isHost) { this.ends.clear(); this.sendEvent({ k: 'start', map: MAP.id, mode: Game.mode, w: Game.weather, pw: Game.presetKey }); } },
-  onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0 }); },
+  onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0, b3: r2(r.best3 || 0) }); },
   snapshot() {
     const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };
     return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(p.drawYaw), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
       r2(A.crouch), r2(A.tuck), r2(A.air), NET_GRAB_CODE[p.grabType] || 0, r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
       p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0, ...Race.netExtra(),
       // 28-32: trick and skid body language (older clients ignore these)
-      r2(A.fold), r2(A.open), r2(A.lead), r2(A.absorb), r2(A.twist)];
+      r2(A.fold), r2(A.open), r2(A.lead), r2(A.absorb), r2(A.twist),
+      // 33: Trick Battle total (best 3 judged tricks)
+      r2(run.best3 || 0)];
   },
   tick(dt) {
     if (!this.room) return;

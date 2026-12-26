@@ -224,6 +224,18 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .t-btn.on{transform:scale(.92);filter:brightness(1.1)}
 #t-help{position:absolute;left:14px;bottom:12px;font:800 11px var(--body);color:rgba(255,255,255,.7);max-width:45%}
 
+/* Replays */
+#s-replay{position:absolute;inset:0;z-index:60;pointer-events:none}
+#s-replay .rp-top{position:absolute;left:0;right:0;top:14px;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#s-replay .rp-tag{display:inline-block;font:800 13px var(--body);letter-spacing:2px;color:#ff5d5d;background:rgba(4,10,30,.55);padding:4px 10px;border-radius:8px}
+#s-replay .rp-name{font:400 46px var(--head);letter-spacing:1px;color:#fff;margin-top:6px}
+#s-replay .rp-score{font:400 24px var(--head);letter-spacing:1px;color:var(--yellow)}
+#s-replay .rp-bottom{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,94vw);pointer-events:auto}
+#s-replay .rp-track{height:6px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden;margin-bottom:10px}
+#s-replay .rp-bar{height:100%;width:0;background:var(--yellow)}
+#s-replay .rp-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+#s-replay .rp-rec{font:800 14px var(--body);color:#ff5d5d;letter-spacing:1px;padding:0 6px}
+@media (max-height:480px){#s-replay .rp-name{font-size:32px}#s-replay .rp-score{font-size:18px}#s-replay .rp-top{top:6px}}
 /* Toasts */
 #toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:70;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 .toast{display:flex;align-items:center;gap:10px;background:rgba(8,18,48,.92);border:2px solid rgba(111,242,226,.5);padding:10px 16px;border-radius:12px;font:800 15px var(--body);box-shadow:0 10px 30px rgba(0,0,0,.4);animation:toastIn .3s ease both,toastOut .4s ease 3.2s forwards}
@@ -368,6 +380,10 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .hb-hearts i.on{background:#ff4d6d}
 .hb-elims{font:900 15px var(--body);letter-spacing:1px}
 .hb-elims b{color:var(--yellow);font-size:19px}
+.mode .m-short{display:none}
+@media (max-aspect-ratio:1/1),(max-height:480px){.mode .m-full{display:none}.mode .m-short{display:inline}.play-left .mode{width:calc(20% - 9px)}.play-left .mode b{font-size:14px}}
+#hud .hb-trick,#hud.trick .hb-hearts,#hud.trick .hb-elims:not(.hb-trick),#hud.trick #h-gun,#touch.trick #t-fire{display:none}
+#hud.trick .hb-trick{display:inline}
 .hud-feed{position:absolute;right:20px;top:150px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
 .kf{font:800 12px var(--body);background:rgba(4,10,30,.6);border-radius:8px;padding:4px 9px;display:flex;gap:6px;align-items:center;animation:kfin .25s ease-out}
 .kf.mine{background:rgba(255,200,40,.35)}
@@ -501,7 +517,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     </div>
     <div class="hud-battle hidden" id="h-battle">
       <div class="hb-time" id="h-btime">2:30</div>
-      <div class="hb-row"><span class="hb-hearts" id="h-hearts"></span><span class="hb-elims"><b id="h-elims">0</b> KO</span></div>
+      <div class="hb-row"><span class="hb-hearts" id="h-hearts"></span><span class="hb-elims"><b id="h-elims">0</b> KO</span><span class="hb-elims hb-trick">BEST 3 <b id="h-best3">0.0</b></span></div>
     </div>
     <div class="hud-feed" id="h-feed"></div>
     <div class="hud-hit" id="h-hit"></div>
@@ -570,6 +586,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
           <button class="mode active" data-mode="yeti"><b>YETI RUN</b><small>The Yeti wakes up and follows your line. How far can you get?</small></button>
           <button class="mode" data-mode="free"><b>FREE RIDE</b><small>No Yeti. Explore the endless mountain, hit jumps and rails.</small></button>
           <button class="mode" data-mode="battle"><b>BATTLE</b><small>Blast other skiers for 2:30. Grab ? boxes for better guns. Most knockouts wins!</small></button>
+          <button class="mode" data-mode="trick"><b><span class="m-full">TRICK BATTLE</span><span class="m-short">TRICKS</span></b><small id="mode-trick-sub">Your best 3 judged tricks count. 1v1 your friends in a party!</small></button>
           <button class="mode" data-mode="race"><b>RACE</b><small id="mode-race-sub">Snowmobile race against bots. Grab ? boxes for items!</small></button>
           <div class="panel-title" style="margin-top:6px">CONDITIONS</div>
           <div class="chips" id="weather">
@@ -842,7 +859,24 @@ input[type=range]{width:160px;accent-color:#ffd93b}
           <button class="btn blue" id="r-shop"><span>ITEM SHOP</span></button>
           <button class="btn ghost" id="r-lobby"><span>LOBBY</span></button>
         </div>
-        <div class="res-btns"><button class="btn ghost small" id="r-share"><span>COPY BRAG</span></button></div>
+        <div class="res-btns"><button class="btn ghost small hidden" id="r-replay"><span>▶ WATCH REPLAY</span></button><button class="btn ghost small" id="r-share"><span>COPY BRAG</span></button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="s-replay" class="hidden">
+    <div class="rp-top"><span class="rp-tag">● REPLAY</span><div class="rp-name" id="rp-name"></div><div class="rp-score" id="rp-score"></div></div>
+    <div class="rp-bottom">
+      <div class="rp-track"><div class="rp-bar" id="rp-bar"></div></div>
+      <div class="rp-btns">
+        <button class="btn ghost small hidden" id="rp-prev"><span>◀</span></button>
+        <button class="btn ghost small" id="rp-slow"><span>SLOW-MO: ON</span></button>
+        <button class="btn small hidden" id="rp-clip"><span>● SAVE CLIP</span></button>
+        <span class="rp-rec hidden" id="rp-rec">● RECORDING…</span>
+        <span class="rp-got hidden" id="rp-got"><button class="btn blue small" id="rp-dl"><span>DOWNLOAD</span></button></span>
+        <button class="btn blue small hidden" id="rp-sharec"><span>SHARE CLIP</span></button>
+        <button class="btn ghost small hidden" id="rp-next"><span>▶</span></button>
+        <button class="btn small" id="rp-done"><span>DONE</span></button>
       </div>
     </div>
   </div>

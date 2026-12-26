@@ -46,6 +46,10 @@ const SETTINGS = {
   mistMoneyPerElim: 50,         // Mist Money for each skier you knock out
   battleWinBonus: 500,          // extra Mist Money for finishing with the most knockouts
 
+  // ---- Trick Battle (best 3 judged tricks win; 1v1 your friends in a party) ----
+  trickBattleSeconds: 90,       // how long a trick battle lasts (90 = a minute and a half)
+  trickBattleWinBonus: 300,     // extra Mist Money for winning a trick battle in a party
+
   // ---- Race mode (snowmobile races on Frosty Raceway) ----
   raceLaps: 3,                  // laps in every race
   raceBots: 7,                  // computer racers when you race on your own

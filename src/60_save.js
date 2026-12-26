@@ -10,7 +10,7 @@ function defaultSave() {
     v: 1, mm: SETTINGS.startingMistMoney, lifetimeMM: 0, welcomed: false, map: 'misty',
     owned: ITEMS.filter((i) => i.def).map((i) => i.id),
     equip: Object.assign({}, DEFAULT_EQUIP),
-    best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0, lap: 0 },
+    best: { yeti: 0, free: 0, score: 0, speed: 0, battle: 0, lap: 0, trick: 0 },
     stats: { runs: 0, misty5: 0, tricks: 0, distance: 0, orbs: 0, elims: 0, wins: 0, boxes: 0, races: 0, raceWins: 0, onlineRaces: 0, playSec: 0 },
     daily: { day: -1, ids: [], prog: {}, done: {} },
     milestones: {},

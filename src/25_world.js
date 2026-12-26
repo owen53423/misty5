@@ -399,6 +399,7 @@ function boxTexture() {
   return t;
 }
 function buildBoxMesh(ch, segs) {
+  if (Game.mode === 'trick') return;   // no guns in a trick battle, so no ? boxes
   const list = [];
   for (const seg of segs) if (seg.boxes) for (const b of seg.boxes) if (b.s >= ch.s0 && b.s < ch.s1) list.push(b);
   if (!list.length) return;

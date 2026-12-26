@@ -603,7 +603,7 @@ const player = {
           if (o.token) Game.onToken(o); else Game.onOrb();
         }
       }
-      if (seg.boxes) for (const b of seg.boxes) {
+      if (seg.boxes && Game.mode !== 'trick') for (const b of seg.boxes) {
         if (b.taken || Math.abs(b.s - s) > 3) continue;
         const dx = b.x - this.pos.x, dz = b.z - this.pos.z, dy = b.y - (this.pos.y + 0.9);
         if (dx * dx + dz * dz < (Race.on ? 9 : 5) && Math.abs(dy) < 2.6) { b.taken = true; hideBox(b); FX.burst('trick', b.x, b.y, b.z, { cols: [[0.66, 0.33, 0.97], [0.93, 0.28, 0.6], [1, 0.82, 0.25]] }); Game.onBox(b); }

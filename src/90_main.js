@@ -171,6 +171,7 @@ const Game = {
       return;
     }
     if ((this.mode === 'race') !== !!MAP.raceOnly) this.setMode(this.mode);
+    Replay.stop(); Replay.reset();
     AudioSys.init();
     UI.show('s-party', false);
     BLAST.reset();
@@ -186,14 +187,15 @@ const Game = {
     world.update(0, 0); world.flush(330);
     player.reset(-6);
     yeti.reset(this.mode === 'yeti');
-    const battle = this.mode === 'battle';
+    const battle = this.mode === 'battle', trick = this.mode === 'trick';
     if (battle && !Net.inParty()) Bots.spawn(SETTINGS.battleBots); else Bots.clear();
     if (this.mode === 'race') Race.start(); else Race.stop();
     const best0 = this.mode === 'free' ? save.best.free : battle ? 0 : save.best.yeti;
     this.run = { score: 0, orbs: 0, dist: 0, maxSpeed: 0, speedKmh: 0, combo: 1, comboT: 0, bestTrick: '', bestPts: 0, tricks: 0, misty5: 0, judged: [], bestJudge: 0, bestJudgeName: '',
       backflips: 0, frontflips: 0, grabs: 0, bigspin: 0, grind: 0, rings: 0, checkpoints: 0, yetiTime: 0, maxCombo: 1, crashes: 0,
       nextCk: 1000, mmLive: 0, best0, passedBest: false, lastZoneK: -1, toasted: {}, orbChain: 0, orbChainT: 0, crashLog: [],
-      balloons: 0, stuns: 0, hits: 0, tokens: 0, elims: 0, deaths: 0, boxes: 0, timeLeft: battle ? SETTINGS.battleSeconds : 0, lastSec: 0, raceXp: 0 };
+      balloons: 0, stuns: 0, hits: 0, tokens: 0, elims: 0, deaths: 0, boxes: 0, timeLeft: battle ? SETTINGS.battleSeconds : trick ? SETTINGS.trickBattleSeconds : 0, lastSec: 0, raceXp: 0,
+      trickScores: [], best3: 0 };
     this.state = 'countdown'; this.countdown = 3.0; this.cdLast = 4; this.slowmo = 0; this.timeScale = 1;
     UI.showHUD(true);
     Cam.reset(player);
@@ -203,6 +205,7 @@ const Game = {
     if (!fromNet) Net.onLocalStart();
   },
   toLobby(tab) {
+    Replay.stop();
     this.state = 'lobby';
     UI.show('s-results', false); UI.show('s-pause', false); UI.showHUD(false);
     yeti.reset(false);
@@ -236,6 +239,7 @@ const Game = {
       if (UI.modalItem) { UI.closeModal(); return; }
       if (this.state === 'lobby' && UI.tab === 'shop') { UI.setTab('play'); return; }
       if (['playing', 'countdown', 'paused'].includes(this.state)) this.togglePause();
+      else if (this.state === 'replay') Replay.close();
       return;
     }
     if (code === 'Enter' || code === 'NumpadEnter') {
@@ -265,6 +269,13 @@ const Game = {
     r.score += gain; r.tricks++;
     if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
     if (J.score > r.bestJudge) { r.bestJudge = J.score; r.bestJudgeName = name; }
+    Replay.onTrick(name, J.score, t.airT);
+    if (this.mode === 'trick') {
+      const before = r.best3;
+      r.trickScores.push(J.score); r.trickScores.sort((a, b) => b - a); r.trickScores.length = Math.min(3, r.trickScores.length);
+      r.best3 = Math.round(r.trickScores.reduce((a, b) => a + b, 0) * 10) / 10;
+      if (r.best3 > before) setTimeout(() => { if (this.state === 'playing') UI.popup('BEST 3: ' + r.best3.toFixed(1), r.trickScores.map((x) => x.toFixed(1)).join(' + '), 'info'); }, 700);
+    }
     if (t.flips < 0) r.backflips += nf; else if (t.flips > 0) r.frontflips += nf;
     if (t.spinDeg >= 720) r.bigspin++;
     if (grabbed) r.grabs++;
@@ -290,7 +301,18 @@ const Game = {
     const gain = (Math.round(dist * 18 / 10) * 10 + 100) * r.combo;
     r.score += gain; r.tricks++;
     if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
-    UI.popup(name, Math.round(dist) + ' M  +' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : ''));
+    // the judges score rails too (up to 75, so the biggest airs still win): length, style, a kink or rainbow
+    const style = /SWITCH-UP/.test(name) ? 14 : /BOARDSLIDE|LIPSLIDE/.test(name) ? 9 : 0, shape = /KINK|RAINBOW|DOWN RAIL|UP BOX/.test(name) ? 8 : 0;
+    const n = r.judged.filter((x) => x === name).length, V = Math.max(0, 1 - 0.2 * n);
+    r.judged.push(name); if (r.judged.length > 8) r.judged.shift();
+    const J = Math.round(Math.min(75, 18 + Math.min(30, dist * 1.6) + style + shape) * Math.max(0.4, V) * 10) / 10;
+    if (this.mode === 'trick') {
+      const before = r.best3;
+      r.trickScores.push(J); r.trickScores.sort((a, b) => b - a); r.trickScores.length = Math.min(3, r.trickScores.length);
+      r.best3 = Math.round(r.trickScores.reduce((a, b) => a + b, 0) * 10) / 10;
+      if (r.best3 > before) setTimeout(() => { if (this.state === 'playing') UI.popup('BEST 3: ' + r.best3.toFixed(1), r.trickScores.map((x) => x.toFixed(1)).join(' + '), 'info'); }, 700);
+    }
+    UI.popup(name, Math.round(dist) + ' M · JUDGES ' + J.toFixed(1) + ' · +' + fmt(gain) + (r.combo > 1 ? '  ×' + r.combo : ''));
     AudioSys.play('trick', 1);
     this.liveChallenges();
   },
@@ -305,6 +327,7 @@ const Game = {
     const r = this.run; if (!r) return;
     r.boxes++;
     if (this.mode === 'race') { if (b) Race.onPlayerBox(b); this.liveChallenges(); return; }
+    if (this.mode === 'trick') return;
     const G = BLAST.giveRandom();
     UI.popup('MYSTERY BOX!', G.name + ' · ' + G.ammo + ' SHOTS', 'info');
     AudioSys.play('buy'); UI.flash('fx-flash', 0.25, 0.4);
@@ -428,6 +451,7 @@ const Game = {
   endRun(reason) {
     const r = this.run; if (!r) return;
     this.state = 'results';
+    Replay.finish();
     this.slowmo = 0; this.timeScale = 1;
     UI.showHUD(false); UI.show('s-pause', false); UI.show('s-settings', false);
     AudioSys.silenceLoops(); Music.setIntensity(0); $('fx-speed').style.opacity = 0;
@@ -464,15 +488,25 @@ const Game = {
       mmBattle = r.elims * SETTINGS.mistMoneyPerElim;
       if (won) { lines.push(['Most knockouts!', '1st place', SETTINGS.battleWinBonus]); mmBattle += SETTINGS.battleWinBonus; }
     }
+    const trick = mode === 'trick';
+    if (trick) {
+      // TRICK BATTLE: best 3 judged tricks; beating friends in a party pays a bonus
+      const board = trickBoard();
+      place = board.findIndex((row) => row.me) + 1;
+      won = place === 1 && r.best3 > 0 && board.length > 1;
+      lines.push(['Best 3 tricks', r.trickScores.map((x) => x.toFixed(1)).join(' + ') || 'none landed', null]);
+      if (won) { lines.push(['Won the trick battle!', '1st of ' + board.length, SETTINGS.trickBattleWinBonus]); mmBattle += SETTINGS.trickBattleWinBonus; }
+    }
     if (!race) lines.push(['Distance', fmt(r.dist) + ' m', mmDist]);
     if (!race && (r.orbs || !battle)) lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
     if (!race && (r.score || !battle)) lines.push(['Trick score', fmt(r.score) + (r.bestJudge ? '  ·  top judged ' + r.bestJudge.toFixed(1) : ''), mmTricks]);
     if (r.checkpoints) lines.push(['Checkpoints', r.checkpoints, mmCk]);
     if (E.bonus > 0) lines.push([MAP.name + ' danger bonus', '×' + E.mult, E.bonus]);
     const ch = this.finalizeChallenges();
-    const prevBest = mode === 'free' ? save.best.free : battle ? save.best.battle : save.best.yeti;
-    const newBest = race ? !!Race.bestLap && save.best.lap === Math.round(Race.bestLap * 10) / 10 && save.stats.races > 1 : battle ? r.elims > prevBest && r.elims > 0 : r.dist > prevBest && r.dist > 100;
+    const prevBest = mode === 'free' ? save.best.free : battle ? save.best.battle : trick ? save.best.trick : save.best.yeti;
+    const newBest = race ? !!Race.bestLap && save.best.lap === Math.round(Race.bestLap * 10) / 10 && save.stats.races > 1 : battle ? r.elims > prevBest && r.elims > 0 : trick ? r.best3 > prevBest : r.dist > prevBest && r.dist > 100;
     if (race) { /* race records are saved above */ }
+    else if (trick) save.best.trick = Math.max(save.best.trick || 0, r.best3);
     else if (mode === 'free') save.best.free = Math.max(save.best.free, r.dist);
     else if (battle) { save.best.battle = Math.max(save.best.battle, r.elims); save.stats.elims += r.elims; if (won) save.stats.wins++; }
     else save.best.yeti = Math.max(save.best.yeti, r.dist);
@@ -488,14 +522,16 @@ const Game = {
     for (const m of ms) { lines.push(m); total += m[2]; }
     persist();
     const reason2 = race ? (won ? 'YOU WON THE RACE!' : Race.dnf ? 'TIME UP · ' + ordinal(place) + ' PLACE' : 'RACE OVER · ' + ordinal(place) + ' PLACE')
-      : battle ? (won ? 'YOU WON THE BATTLE!' : 'BATTLE OVER · ' + ordinal(place) + ' PLACE') : reason === 'yeti' ? 'THE YETI GOT YOU' : 'RUN COMPLETE';
+      : battle ? (won ? 'YOU WON THE BATTLE!' : 'BATTLE OVER · ' + ordinal(place) + ' PLACE')
+      : trick ? (won ? 'YOU WON THE TRICK BATTLE!' : trickBoard().length > 1 ? 'TRICK BATTLE OVER · ' + ordinal(place) + ' PLACE' : 'TRICK BATTLE OVER')
+      : reason === 'yeti' ? 'THE YETI GOT YOU' : 'RUN COMPLETE';
     const pass = PassSys.addXp(PassSys.runXp(r), ch.length);
     for (const rw of pass.rewards) setTimeout(() => UI.toast('BATTLE PASS TIER ' + rw.tier, rw.text), 900);
     persist();
     Leaderboard.pushSoon(5000);
     Net.onLocalEnd(r);
     UI.showResults({ reason: reason2, dist: r.dist, lines, total, newBest, bestTrick: r.bestTrick, mode, pass, token: r.tokens > 0, elims: r.elims, place, won, raceTime, bestLap: race ? Race.bestLap : 0, online: race && Race.online,
-      head: race ? ordinal(place) + ' PLACE' : battle ? r.elims + (r.elims === 1 ? ' KNOCKOUT' : ' KNOCKOUTS') : null });
+      head: race ? ordinal(place) + ' PLACE' : battle ? r.elims + (r.elims === 1 ? ' KNOCKOUT' : ' KNOCKOUTS') : trick ? r.best3.toFixed(1) + ' POINTS' : null, best3: r.best3 });
     Cam.orbit = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
   },
   applyQualitySetting() {
@@ -537,6 +573,7 @@ const Game = {
       if (Race.on) Race.go();
       if (this.mode === 'free') setTimeout(() => { if (this.state === 'playing') UI.popup('FREE RIDE', 'PAUSE (ESC / II) WHEN DONE TO COLLECT', 'info'); }, 900);
       if (this.mode === 'battle') setTimeout(() => { if (this.state === 'playing') UI.popup('BATTLE!', 'MOST KNOCKOUTS WINS · GRAB ? BOXES', 'info'); }, 900);
+      if (this.mode === 'trick') setTimeout(() => { if (this.state === 'playing') UI.popup('TRICK BATTLE!', 'YOUR BEST 3 JUDGED TRICKS COUNT · MIX IT UP', 'info'); }, 900);
       if (this.mode === 'race') setTimeout(() => { if (this.state === 'playing') UI.popup(Race.online ? 'ONLINE RACE!' : 'RACE!', Race.laps + ' LAPS · GRAB ? BOXES FOR ITEMS', 'info'); }, 900);
     }
   },
@@ -549,10 +586,11 @@ const Game = {
     const h = dt / n;
     for (let i = 0; i < n; i++) { player.step(h); if (this.state !== 'playing') break; }
     if (this.state !== 'playing') return;
-    if (!Race.on) BLAST.tryFire(dt);
+    if (!Race.on && this.mode !== 'trick') BLAST.tryFire(dt);
     player.updateVisual(dt);
+    if (!Race.on) Replay.record(dt);
     if (Race.on) { Race.update(dt, true); if (this.state !== 'playing') return; }
-    if (this.mode === 'battle') {
+    if (this.mode === 'battle' || this.mode === 'trick') {
       if (Bots.list.length) Bots.update(dt, true);
       r.timeLeft -= dt;
       const sec = Math.ceil(r.timeLeft);
@@ -662,6 +700,14 @@ function battleBoard() {
   rows.sort((a, b) => b.elims - a.elims || a.deaths - b.deaths || (b.me ? 1 : 0) - (a.me ? 1 : 0));
   return rows;
 }
+// Trick Battle scoreboard: best 3 judged tricks for you and everyone in your party
+function trickBoard() {
+  const r = Game.run || { best3: 0 };
+  const rows = [{ name: Net.inParty() ? Net.displayName() : 'YOU', best3: r.best3 || 0, me: true, done: true }];
+  for (const [id, p] of Net.peers) { const e = Net.ends.get(id); rows.push({ name: p.name, best3: e ? e.best3 || 0 : p.best3 || 0, done: !!e }); }
+  rows.sort((a, b) => b.best3 - a.best3 || (b.me ? 1 : 0) - (a.me ? 1 : 0));
+  return rows;
+}
 function ordinal(n) { const s = ['TH', 'ST', 'ND', 'RD'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 function clockText(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
 
@@ -690,12 +736,13 @@ function frame(now) {
     case 'playing': Game.updatePlaying(dt, realDt); break;
     case 'caught': Game.updateCaught(dt); break;
     case 'results': Game.updateResults(realDt); break;
+    case 'replay': Replay.update(realDt); break;
     case 'paused': fxDt = 0; break;
     default: break;
   }
-  const focusS = Game.state === 'lobby' ? 0 : player.s;
+  const focusS = Game.state === 'lobby' ? 0 : Game.state === 'replay' ? Replay.focusS : player.s;
   world.update(focusS, Game.state === 'playing' ? 3 : 6);
-  const fp = Game.state === 'lobby' ? lobbySpot : player.pos;
+  const fp = Game.state === 'lobby' ? lobbySpot : Game.state === 'replay' ? player.rig.root.position : player.pos;
   const snap = Q.shadows ? 124 / Q.shadows : 1;
   const tx = Math.round(fp.x / snap) * snap, tz = Math.round(fp.z / snap) * snap;
   sun.target.position.set(tx, fp.y, tz);
@@ -713,6 +760,7 @@ function frame(now) {
   if (Game.state === 'lobby') { Preview.pump(2); Preview.renderLive(realDt); }
   else if (Game.state === 'results') Preview.pump(1);
   renderer.render(scene, camera);
+  Replay.drawClip();
 }
 
 // ---------- boot ----------
@@ -779,7 +827,7 @@ async function boot() {
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
     items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
-    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName, pipeEnv, pipeH, PIPE, getSeg, featureH, groundH, profileDrop, profileGrade,
+    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName, pipeEnv, pipeH, PIPE, getSeg, featureH, groundH, profileDrop, profileGrade, Replay, judgeTrick,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,
