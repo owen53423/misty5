@@ -27,6 +27,9 @@ const Cam = {
     const vh = Math.hypot(sk.vel.x, sk.vel.z);
     let tgt = vh > 2 ? Math.atan2(-sk.vel.x, -sk.vel.z) : sk.heading;
     if (sk.state === 'crash') tgt = this.yaw;
+    // halfpipe: keep looking down the pipe instead of swinging from wall to wall
+    const inPipe = MAP.halfpipe ? pipeEnv(sk.s) : 0, td = inPipe > 0 ? trailDir(sk.s) : null;
+    if (td) tgt += wrapPi(Math.atan2(-td.fx, -td.fz) - tgt) * 0.85 * inPipe;
     this.yaw = dampAngle(this.yaw, tgt, sk.state === 'air' ? 2.2 : 4.0, dt);
     const sf = clamp(sk.speed / 40, 0, 1);
     const yp = yeti.active && sk.state !== 'crash' ? clamp(1 - (yeti.gap - 12) / 30, 0, 1) : 0;
@@ -39,7 +42,13 @@ const Cam = {
     this.y = damp(this.y, sk.pos.y, sk.state === 'air' ? 3.2 : 10, dt);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     camera.position.set(sk.pos.x - fx * dist, this.y + height, sk.pos.z - fz * dist);
-    const gh = terrainH(camera.position.x, camera.position.z);
+    if (td) {
+      // and sit a bit nearer the middle of the pipe, a bit higher, so you see both walls
+      const off = (sk.pos.x - cx(sk.s)) * td.lx + (sk.pos.z + sk.s) * td.lz;
+      camera.position.x -= td.lx * off * 0.45 * inPipe; camera.position.z -= td.lz * off * 0.45 * inPipe;
+      camera.position.y += 1.4 * inPipe;
+    }
+    const gh = MAP.halfpipe ? groundH(camera.position.x, camera.position.z) : terrainH(camera.position.x, camera.position.z);
     if (camera.position.y < gh + 1.8) camera.position.y = gh + 1.8;
     const la = 4 + sf * 4;
     _look.set(sk.pos.x + fx * la * (1 - this.pull * 0.6), this.y + 1.0, sk.pos.z + fz * la * (1 - this.pull * 0.6));
@@ -110,6 +119,23 @@ function pickQualityKey(setting) {
 const RANDOM_WEATHER = [['bluebird', 30], ['golden', 18], ['misty', 13], ['powder', 15], ['blizzard', 12], ['night', 12]];
 function randomPresetKey() { let r = Math.random() * 100; for (const [k, w] of RANDOM_WEATHER) { r -= w; if (r <= 0) return k; } return 'bluebird'; }
 function randomPreset() { return PRESETS[randomPresetKey()]; }
+// THE JUDGES: a trick out of 100, the way a freeski contest scores it.
+//  D difficulty (up to 50): spin, inversions, switch take-off, a held grab, cork style
+//  A amplitude (up to 25): how high above the snow you got
+//  E execution (up to 25): stomped 25, clean about 19 (less if a bit crooked), sketchy 4, hard landings lose 5
+//  V variety: the same trick again within your last 8 scores 20% less each time (down to 40%)
+function judgeTrick(t, name, seen) {
+  const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
+  const D = Math.min(50, t.spinDeg / 180 * 3.2 + nf * 9 + (t.sw ? 3 : 0) + (grabbed ? 3 + Math.min(2, t.grabT * 2.5) : 0) + (t.cork ? 2 : 0));
+  const A = 25 * (1 - Math.exp(-Math.max(0, t.height || 0) / 5));
+  let E = t.result === 'sketchy' ? 4 : t.stomp ? 25 : 19 - Math.min(6, ((t.alignErr || 0) + (t.flipErr || 0)) * 12);
+  if (t.hard) E -= 5;
+  E = Math.max(0, E);
+  const n = seen ? seen.filter((x) => x === name).length : 0;
+  const V = Math.max(0.4, 1 - 0.2 * n);
+  if (seen) { seen.push(name); if (seen.length > 8) seen.shift(); }
+  return { D, A, E, V, score: Math.min(99.9, Math.round((D + A + E) * V * 10) / 10) };
+}
 function runEarnings(r) {
   const S = SETTINGS;
   const e = {
@@ -164,7 +190,7 @@ const Game = {
     if (battle && !Net.inParty()) Bots.spawn(SETTINGS.battleBots); else Bots.clear();
     if (this.mode === 'race') Race.start(); else Race.stop();
     const best0 = this.mode === 'free' ? save.best.free : battle ? 0 : save.best.yeti;
-    this.run = { score: 0, orbs: 0, dist: 0, maxSpeed: 0, speedKmh: 0, combo: 1, comboT: 0, bestTrick: '', bestPts: 0, tricks: 0, misty5: 0,
+    this.run = { score: 0, orbs: 0, dist: 0, maxSpeed: 0, speedKmh: 0, combo: 1, comboT: 0, bestTrick: '', bestPts: 0, tricks: 0, misty5: 0, judged: [], bestJudge: 0, bestJudgeName: '',
       backflips: 0, frontflips: 0, grabs: 0, bigspin: 0, grind: 0, rings: 0, checkpoints: 0, yetiTime: 0, maxCombo: 1, crashes: 0,
       nextCk: 1000, mmLive: 0, best0, passedBest: false, lastZoneK: -1, toasted: {}, orbChain: 0, orbChainT: 0, crashLog: [],
       balloons: 0, stuns: 0, hits: 0, tokens: 0, elims: 0, deaths: 0, boxes: 0, timeLeft: battle ? SETTINGS.battleSeconds : 0, lastSec: 0, raceXp: 0 };
@@ -224,22 +250,25 @@ const Game = {
     const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
     const isTrick = t.spinDeg >= 180 || nf > 0 || grabbed || t.airT > 1.5;
     if (!isTrick) { if (t.hard) UI.popup('HARD LANDING', '', 'sketchy'); return; }
-    let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw);
+    let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw, t.cork);
     if (!name) name = t.airT > 2.4 ? 'MASSIVE AIR' : 'BIG AIR';
     const misty5 = t.flips === 1 && t.spinDeg === 540;
     let pts = 100 * (t.spinDeg / 180) + 450 * nf + (grabbed ? 150 + Math.round(t.grabT * 300) : 0) + Math.round(Math.max(0, t.airT - 0.6) * 120);
     if (misty5) pts += 1200; else if (t.flips > 0 && t.spinDeg >= 540) pts += 400;
-    // judges like a stomped landing: skis dead straight, no wobble
-    if (t.result === 'sketchy') pts *= 0.5; else if (t.stomp) pts *= 1.2;
+    // THE JUDGES score it out of 100 and the points follow: a stomped landing and big air pay more,
+    // a sketchy one less, and the same trick again soon is worth less every time (mix it up!)
+    const J = judgeTrick(t, name, r.judged);
+    pts *= (0.45 + 0.55 * J.E / 25 + 0.3 * J.A / 25) * J.V;
     pts = Math.max(50, Math.round(pts / 10) * 10);
     this.addCombo();
     const gain = pts * r.combo;
     r.score += gain; r.tricks++;
     if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
+    if (J.score > r.bestJudge) { r.bestJudge = J.score; r.bestJudgeName = name; }
     if (t.flips < 0) r.backflips += nf; else if (t.flips > 0) r.frontflips += nf;
     if (t.spinDeg >= 720) r.bigspin++;
     if (grabbed) r.grabs++;
-    const sub = (t.result === 'sketchy' ? (t.hard ? 'HARD LANDING  ' : 'SKETCHY  ') : t.stomp ? 'STOMPED  ' : '') + '+' + fmt(gain) + (r.combo > 1 ? '   ×' + r.combo : '');
+    const sub = (t.result === 'sketchy' ? (t.hard ? 'HARD LANDING · ' : 'SKETCHY · ') : t.stomp ? 'STOMPED · ' : '') + 'JUDGES ' + J.score.toFixed(1) + (J.V < 1 ? ' (SEEN IT)' : '') + ' · +' + fmt(gain) + (r.combo > 1 ? '  ×' + r.combo : '');
     const p = player.pos;
     if (misty5) {
       r.misty5++;
@@ -437,7 +466,7 @@ const Game = {
     }
     if (!race) lines.push(['Distance', fmt(r.dist) + ' m', mmDist]);
     if (!race && (r.orbs || !battle)) lines.push(['Mist orbs', fmt(r.orbs), mmOrbs]);
-    if (!race && (r.score || !battle)) lines.push(['Trick score', fmt(r.score), mmTricks]);
+    if (!race && (r.score || !battle)) lines.push(['Trick score', fmt(r.score) + (r.bestJudge ? '  ·  top judged ' + r.bestJudge.toFixed(1) : ''), mmTricks]);
     if (r.checkpoints) lines.push(['Checkpoints', r.checkpoints, mmCk]);
     if (E.bonus > 0) lines.push([MAP.name + ' danger bonus', '×' + E.mult, E.bonus]);
     const ch = this.finalizeChallenges();
@@ -553,7 +582,7 @@ const Game = {
     if (!r.passedBest && r.best0 > 300 && r.dist > r.best0 && !Race.on) { r.passedBest = true; UI.popup('NEW RECORD!', 'KEEP GOING', 'info'); AudioSys.play('checkpoint'); }
     // yeti
     yeti.record(s, player.pos.x);
-    if (yeti.enabled && !yeti.active && s > SETTINGS.yetiWakesAt) {
+    if (yeti.enabled && !yeti.active && s > (MAP.yetiWake || SETTINGS.yetiWakesAt)) {
       yeti.spawn(s);
       UI.center('THE YETI IS AWAKE!', 'warn', 'DON\'T LET IT CATCH YOU');
       setTimeout(() => { if ($('h-center').textContent.startsWith('THE YETI')) UI.center(''); }, 2600);
@@ -750,7 +779,7 @@ async function boot() {
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
     items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
-    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName,
+    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName, pipeEnv, pipeH, PIPE, getSeg, featureH, groundH, profileDrop, profileGrade,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,

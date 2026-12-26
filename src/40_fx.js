@@ -144,7 +144,7 @@ const TRACK_STYLE = {
   snowmobile: { lines: [0], hw: 0.3, bw: 0.09, tread: true, lift: 1.3 },
 };
 // powder stays deep, groomed park snow barely dents
-const TRACK_DEEP = { powder: 1, forest: 0.75, canyon: 0.6, moguls: 0.45, park: 0.3 };
+const TRACK_DEEP = { powder: 1, forest: 0.75, canyon: 0.6, moguls: 0.45, park: 0.3, backcountry: 1.25, halfpipe: 0.2, bigair: 0.25, railjam: 0.3 };
 // all the tracks one skier leaves behind
 class SkierTracks {
   constructor(maxPts) {
@@ -330,7 +330,8 @@ const FX = {
   spray(sk, dt) {
     if (!sk.grounded || sk.speed < 4) return;
     const carve = Math.abs(sk.turnRate) * sk.speed, skid = sk.skid || 0;
-    const amt = clamp(carve / 30, 0, 1) * 0.8 + (sk.input.brake ? 0.9 : 0) + skid * 1.3 + clamp((sk.speed - 18) / 30, 0, 0.3);
+    const pw = MAP.powder || 0;   // deep snow: a plume follows you even running straight
+    const amt = clamp(carve / 30, 0, 1) * 0.8 * (1 + pw * 0.6) + (sk.input.brake ? 0.9 : 0) + skid * 1.3 + clamp((sk.speed - 18) / 30, 0, 0.3) + pw * (0.25 + 0.45 * clamp(sk.speed / 25, 0, 1));
     const n = amt * 90 * dt * Q.particles;
     let cnt = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
     const fx = -Math.sin(sk.heading), fz = -Math.cos(sk.heading);
@@ -341,8 +342,8 @@ const FX = {
       const x = sk.pos.x - fx * back + fz * lat, z = sk.pos.z - fz * back - fx * lat;
       const sv = 1.5 + Math.random() * 3 + sk.speed * 0.08;
       this.sysN.emit(x, sk.pos.y + 0.05, z,
-        sk.vel.x * 0.35 + fz * side * sv, 1 + Math.random() * 2.2, sk.vel.z * 0.35 - fx * side * sv,
-        0.35 + Math.random() * 0.5, 0.18 + Math.random() * 0.32, 1, 1, 1, 0.75, 7, 6, 2, 1.6);
+        sk.vel.x * 0.35 + fz * side * sv * (1 - pw * 0.4), 1 + Math.random() * (2.2 + pw * 2), sk.vel.z * 0.35 - fx * side * sv * (1 - pw * 0.4),
+        0.35 + Math.random() * (0.5 + pw * 0.4), 0.18 + Math.random() * (0.32 + pw * 0.25), 1, 1, 1, 0.75, 7, 6, 2, 1.6);
     }
   },
   trail(sk, dt, kind, colors) {

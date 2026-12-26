@@ -218,7 +218,7 @@ const Net = {
   onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0 }); },
   snapshot() {
     const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };
-    return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(r.root.rotation.y), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
+    return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(p.drawYaw), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
       r2(A.crouch), r2(A.tuck), r2(A.air), NET_GRAB_CODE[p.grabType] || 0, r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
       p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0, ...Race.netExtra(),
       // 28-32: trick and skid body language (older clients ignore these)
@@ -279,9 +279,11 @@ const Net = {
         if (b.length > 1) { const p0 = b[b.length - 2], p1 = b[b.length - 1], dtb = Math.max(0.03, p1.t - p0.t); pr.vx = (p1.d[1] - p0.d[1]) / dtb; pr.vz = (p1.d[3] - p0.d[3]) / dtb; }
         rig.root.position.set(pr.rx, pr.ry, pr.rz);
         const yaw = a[4] + wrapPi(c[4] - a[4]) * u;
-        rig.root.rotation.set(0, yaw, 0);
-        rig.air.rotation.set(c[5], c[6], c[7]);
         pr.state = ST_NAME[c[22]] || 'ground';
+        // stand them square to the snow like the local skier (halfpipe walls)
+        if (!pr.upN) pr.upN = new THREE.Vector3(0, 1, 0);
+        alignRigUp(rig, pr.upN, yaw, pr.state === 'ground' ? groundInfo(pr.rx, pr.rz, _GIL).n : null, dt);
+        rig.air.rotation.set(c[5], c[6], c[7]);
         poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11]] || null, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19],
           fold: +c[28] || 0, open: +c[29] || 0, lead: +c[30] || 0, absorb: +c[31] || 0, twist: +c[32] || 0 }, dt);
         pr.visible = pr.state !== 'crash';

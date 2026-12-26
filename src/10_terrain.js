@@ -12,6 +12,10 @@ const ZONE_INFO = {
   moguls: { name: 'MOGUL ALLEY',   color: '#f472b6' },
   canyon: { name: 'MISTY CANYON',  color: '#c4b5fd' },
   race:   { name: 'RACEWAY',       color: '#fb923c' },
+  halfpipe:    { name: 'HALFPIPE',    color: '#93c5fd' },
+  bigair:      { name: 'BIG AIR',     color: '#fca5a5' },
+  railjam:     { name: 'RAIL JAM',    color: '#fde68a' },
+  backcountry: { name: 'BACKCOUNTRY', color: '#a7f3d0' },
 };
 const zoneCache = new Map();
 let zoneTop = -1;   // highest zone worked out so far
@@ -79,13 +83,45 @@ function chuteDrop(s) {
 }
 function rawBaseH(s) {
   if (MAP.lap) { const w = TAU / MAP.lap; return -(MAP.grade * s + 9 * Math.sin(3 * w * s) + 5 * Math.sin(8 * w * s + 2.1) + 1.5 * Math.sin(19 * w * s + 0.7)); }
-  return -(MAP.grade * s + 30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7)) - chuteDrop(s);
+  if (PROF) return -profileDrop(s);
+  const wv = MAP.wave ?? 1;   // how rolling the slope is (parks keep it smooth)
+  return -(MAP.grade * s + wv * (30 * Math.sin(s / 520) + 14 * Math.sin(s / 210 + 2.1) + 6 * Math.sin(s / 95 + 0.7))) - chuteDrop(s);
+}
+// MAP.profile: the same slope shape over and over (Big Air). pts = [metres into the lap, steepness],
+// joined by straight lines, so the slope bends smoothly from one steepness to the next
+let PROF = null;
+function profileSetup() {
+  const P = MAP.profile;
+  if (!P) { PROF = null; return; }
+  const pts = P.pts, cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + (pts[i][0] - pts[i - 1][0]) * (pts[i][1] + pts[i - 1][1]) / 2);
+  PROF = { len: P.len, pts, cum, lapDrop: cum[cum.length - 1] };
+}
+// how far the slope has dropped after s metres
+function profileDrop(s) {
+  const P = PROF, pts = P.pts;
+  if (s < 0) return s * pts[0][1];
+  const k = Math.floor(s / P.len), u = s - k * P.len;
+  let i = 1;
+  while (i < pts.length - 1 && pts[i][0] < u) i++;
+  const u0 = pts[i - 1][0], g0 = pts[i - 1][1], t = u - u0;
+  const g = g0 + (pts[i][1] - g0) * t / (pts[i][0] - u0);
+  return k * P.lapDrop + P.cum[i - 1] + t * (g0 + g) / 2;
+}
+// steepness of the slope at s (drop per metre)
+function profileGrade(s) {
+  if (!PROF) return MAP.grade;
+  const u = ((s % PROF.len) + PROF.len) % PROF.len, pts = PROF.pts;
+  let i = 1;
+  while (i < pts.length - 1 && pts[i][0] < u) i++;
+  return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * (u - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
 }
 let BASE_TOP = 0;
 // call after changing MAP: clears everything cached from the old mountain
 function terrainMapChanged() {
   zoneCache.clear(); zoneTop = -1;
   chuteBaseCache.clear();
+  profileSetup();
   BASE_TOP = rawBaseH(-12);
 }
 function baseH(s) {
@@ -107,7 +143,7 @@ function terrainH(x, z) {
   const RW = MAP.runW || RUN_W, w = (RW[0] + RW[1] * noise2(s / 520, 3.3)) * (1 - 0.58 * canyon);
   let h = baseH(s);
   const r = adx / w;
-  h += r < 1 ? 7 * r * r : 7 + 14 * (r - 1);
+  h += MAP.flat ? (r < 1 ? 0 : (adx - w) * 0.3) : r < 1 ? 7 * r * r : 7 + 14 * (r - 1);
   const side = dx < 0 ? -1 : 1;
   const wH = (58 + 48 * (0.5 + 0.5 * noise2(s / 420, side * 7.7))) * (1 + canyon * 0.7);
   const wW = (150 + 50 * noise2(s / 330, side * 3.1 + 11)) * (1 - canyon * 0.45) * (MAP.wallW || 1);
@@ -116,7 +152,9 @@ function terrainH(x, z) {
     const f = smoothstep(w + wW * 0.5, w + wW + 520, adx);
     h += f * (110 + 330 * ridged2(x / 850 + 31.7, s / 850, 4));
   }
-  const calm = s < 140 ? lerp(0.3, 1, smoothstep(-30, 140, s)) : 1;
+  let calm = s < 140 ? lerp(0.3, 1, smoothstep(-30, 140, s)) : 1;
+  // groomed parks (MAP.calm): smooth snow on the run, natural bumps only off to the sides
+  if (MAP.calm != null) calm *= lerp(MAP.calm, 1, smoothstep(w * 0.85, w * 1.3, adx));
   h += calm * (5.0 * fbm2(x / 115, s / 115, 3) + 0.45 * noise2(x / 13, s / 13));
   const inRun = adx < w * 1.6 + 40 ? 1 - smoothstep(w * 1.05, w * 1.6 + 40, adx) : 0;
   if (inRun > 0) {
@@ -130,14 +168,16 @@ function terrainH(x, z) {
 
 // ---------------- Features (kickers, rails, rings, orbs, trees, rocks) ----------------
 function kickerH(k, x, z) {
+  if (k.kind === 'pillow') { const dx = x - k.cx, dz = z - k.cz, d2 = (dx * dx + dz * dz) / (k.Rad * k.Rad); return d2 < 1 ? k.H * (1 - d2) * (1 - d2) : 0; }
   const rx = x - k.x0, rz = z - k.z0;
   const u = rx * k.dx + rz * k.dz;
   if (u < 0 || u > k.L + k.D) return 0;
   const v = rx * k.lx + rz * k.lz, av = v < 0 ? -v : v, hw = k.W * 0.5;
   if (av > hw + 0.8) return 0;
-  const side = 1 - smoothstep(hw - 0.6, hw + 0.8, av);
+  // cliffs and wind lips fade out gradually at their ends (taper metres)
+  const side = k.taper ? 1 - smoothstep(hw - k.taper, hw, av) : 1 - smoothstep(hw - 0.6, hw + 0.8, av);
   let h;
-  if (u <= k.L) { const t = u / k.L; h = k.H * t * t; }
+  if (u <= k.L) { const t = u / k.L; h = k.kind === 'cliff' ? k.H * t * t * (3 - 2 * t) : k.H * t * t; }
   else h = k.H * (1 - (u - k.L) / k.D);
   return h * side;
 }
@@ -161,6 +201,7 @@ function featureH(x, z) {
       if (v > h) h = v;
     }
   }
+  if (MAP.halfpipe) { const v = pipeH(x, z); if (v > h) h = v; }
   return h;
 }
 function groundH(x, z) { return terrainH(x, z) + featureH(x, z); }
@@ -195,6 +236,7 @@ function segFeatureH(seg, x, z) {
   const prev = segCache.get(seg.k - 1);
   if (prev) lists.push(prev.kickers);
   for (const ks of lists) for (const k of ks) { const v = kickerH(k, x, z); if (v > h) h = v; }
+  if (MAP.halfpipe) { const v = pipeH(x, z); if (v > h) h = v; }
   return h;
 }
 function bestKickerSpot(s, L) {
@@ -276,7 +318,7 @@ function genSeg(k) {
     }
     if (k >= 0 && lk === 0) addExcl(seg, s0 - 40, s0 + 60, 0, 48);
     if (k >= 0 && lk === nL - 1) addExcl(seg, s1 - 40, s1 + 40, 0, 48);
-  } else {
+  } else if (!MAP.noKm) {
     for (let km = Math.max(1, Math.ceil(s0 / 1000)); km * 1000 < s1; km++) {
       const s = km * 1000;
       seg.arches.push({ s, km, x: cx(s), z: -s });
@@ -285,7 +327,8 @@ function genSeg(k) {
   }
   if (k === 0 || k === -1) addExcl(seg, -90, 70, 0, 48);
   if (k >= 0) {
-    if (type === 'race') genRace(seg, R, rng);
+    if (PARK_GEN[type]) PARK_GEN[type](seg, R, rng);
+    else if (type === 'race') genRace(seg, R, rng);
     else if (type === 'park') genPark(seg, R, rng);
     else if (type === 'powder') genPowder(seg, R, rng);
     else if (type === 'forest') genForest(seg, R, rng);
@@ -366,7 +409,7 @@ function genBalloons(seg) {
     const s = seg.s0 + 40 + (i + rng() * 0.8) * ((ZONE_LEN - 80) / n);
     const w = runHW(s), off = (rng() * 2 - 1) * w * 0.32;
     const t = trailDir(s), x = cx(s) + t.lx * off, z = -s + t.lz * off;
-    seg.balloons.push({ x, y: terrainH(x, z) + 3.5 + rng() * 3, z, s, col: BALLOON_COLS[Math.floor(rng() * BALLOON_COLS.length)], popped: false, ch: null, i: -1 });
+    seg.balloons.push({ x, y: terrainH(x, z) + segFeatureH(seg, x, z) + 3.5 + rng() * 3, z, s, col: BALLOON_COLS[Math.floor(rng() * BALLOON_COLS.length)], popped: false, ch: null, i: -1 });
   }
 }
 
@@ -500,6 +543,7 @@ function runTreeDensity(type, x, s) {
     case 'powder': return 0.012;
     case 'moguls': return 0.01;
     case 'canyon': return 0.006;
+    case 'backcountry': { const n = noise2(x / 45, s / 85); return n > 0.28 ? 0.16 : n > 0.08 ? 0.025 : 0.004; }
     default: return 0;
   }
 }
@@ -542,7 +586,7 @@ function rampAt(s, key) {
 function genRocks(seg, R, rng) {
   const arr = [], cols = seg.cols;
   if (seg.k >= 0) {
-    const n = seg.k === 0 ? 0 : Math.round(({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22 }[seg.type] || 0) * MAP.rocks * rampAt(seg.s0 + ZONE_LEN / 2, 'rocks'));
+    const n = seg.k === 0 ? 0 : Math.round(({ powder: 6, park: 0, forest: 5, moguls: 3, canyon: 22, backcountry: 9 }[seg.type] || 0) * MAP.rocks * rampAt(seg.s0 + ZONE_LEN / 2, 'rocks'));
     for (let i = 0; i < n; i++) {
       const s = R(seg.s0 + 20, seg.s1 - 20), w = runHW(s), off = R(-0.88, 0.88) * w;
       if (isExcluded(seg, s, off)) continue;

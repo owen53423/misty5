@@ -580,7 +580,7 @@ const UI = {
       $('touch').classList.toggle('race', race); this.show('t-race', race);
       for (const id of ['t-left', 't-right', 't-gas', 't-brake', 't-item', 't-hop']) $(id).classList.remove('on');
       $('h-hint').innerHTML = race ? '↑ GAS &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; ← → STEER &nbsp;·&nbsp; E USE ITEM &nbsp;·&nbsp; SPACE HOP (high in the air = trick + turbo) &nbsp;·&nbsp; ESC PAUSE'
-        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
+        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; C CORK (hold while spinning) &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE';
       this.itemShown = '';
     }
   },
@@ -640,7 +640,7 @@ const UI = {
     }
     // live trick name while you're in the air (completed halves of a spin, completed flips)
     let at = '';
-    if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch);
+    if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch, sk.corkOn);
     if (at !== this.airTxt) { const ha = $('h-air'); if (at) ha.textContent = at; ha.classList.toggle('on', !!at); this.airTxt = at; }
     const battle = Game.mode === 'battle';
     if (Race.on) { this.raceHud(); if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label; return; }
@@ -995,7 +995,7 @@ const UI = {
 
 // ---------- input ----------
 const Input = {
-  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, fire: false, id: null, ox: 0, oy: 0, left: false, right: false, gas: false, brake: false, item: false, hop: false }, padPrevStart: false, padActive: false, mouseFire: false,
+  keys: {}, touch: { x: 0, y: 0, jump: false, grab: false, fire: false, cork: false, id: null, ox: 0, oy: 0, left: false, right: false, gas: false, brake: false, item: false, hop: false }, padPrevStart: false, padActive: false, mouseFire: false,
   init() {
     const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     window.addEventListener('keydown', (e) => {
@@ -1032,7 +1032,7 @@ const Input = {
     const gl = $('gl');
     gl.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) this.mouseFire = true; });
     window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouseFire = false; });
-    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab'], ['t-fire', 'fire'], ['t-left', 'left'], ['t-right', 'right'], ['t-gas', 'gas'], ['t-brake', 'brake'], ['t-item', 'item'], ['t-hop', 'hop']]) {
+    for (const [id, key] of [['t-jump', 'jump'], ['t-grab', 'grab'], ['t-fire', 'fire'], ['t-cork', 'cork'], ['t-left', 'left'], ['t-right', 'right'], ['t-gas', 'gas'], ['t-brake', 'brake'], ['t-item', 'item'], ['t-hop', 'hop']]) {
       const b = $(id);
       const on = (e) => { e.preventDefault(); T[key] = true; b.classList.add('on'); AudioSys.init(); };
       const off = () => { T[key] = false; b.classList.remove('on'); };
@@ -1045,11 +1045,11 @@ const Input = {
     const k = this.keys;
     let x = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
     let y = (k.ArrowDown || k.KeyS ? 1 : 0) - (k.ArrowUp || k.KeyW ? 1 : 0);
-    let jump = !!k.Space, grab = !!(k.ShiftLeft || k.ShiftRight || k.KeyF || k.KeyJ || k.KeyK);
+    let jump = !!k.Space, grab = !!(k.ShiftLeft || k.ShiftRight || k.KeyF || k.KeyJ || k.KeyK), cork = !!(k.KeyC || k.KeyQ);
     let fire = !!(k.KeyE || k.KeyX || k.KeyL || this.mouseFire);
     const T = this.touch;
     if (T.id !== null) { if (Math.abs(T.x) > 0.18) x = clamp(T.x * 1.25, -1, 1); if (Math.abs(T.y) > 0.3) y = clamp(T.y * 1.25, -1, 1); }
-    jump = jump || T.jump || T.hop; grab = grab || T.grab; fire = fire || T.fire || T.item;
+    jump = jump || T.jump || T.hop; grab = grab || T.grab; fire = fire || T.fire || T.item; cork = cork || T.cork;
     // race buttons: steer, gas and brake
     if (T.left || T.right) x = (T.right ? 1 : 0) - (T.left ? 1 : 0);
     if (T.brake) y = 1; else if (T.gas) y = -1;
@@ -1064,11 +1064,11 @@ const Input = {
       if (Math.abs(ay) > 0.35) y = ay;
       const b = (i) => pad.buttons[i] && pad.buttons[i].pressed;
       if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = -1; if (b(13)) y = 1;
-      jump = jump || b(0); grab = grab || b(2) || b(1) || b(5); fire = fire || b(3) || b(6) || b(7);
+      jump = jump || b(0); grab = grab || b(2) || b(1) || b(5); fire = fire || b(3) || b(6) || b(7); cork = cork || b(4);
       const st = b(9);
       if (st && !this.padPrevStart) Game.onKey('PadStart');
       this.padPrevStart = st;
     }
-    inp.x = x; inp.y = y; inp.jump = jump; inp.grab = grab; inp.fire = fire;
+    inp.x = x; inp.y = y; inp.jump = jump; inp.grab = grab; inp.fire = fire; inp.cork = cork;
   },
 };

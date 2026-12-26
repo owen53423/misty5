@@ -105,6 +105,8 @@ const world = {
     if (ch.stage === 2) { buildTreeMesh(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     if (ch.stage === 3) { buildRockMesh(ch, segs); buildOrbMesh(ch, segs); buildBalloonMesh(ch, segs); buildBoxMesh(ch, segs); buildRings(ch, segs); return budget > 1000 ? this.stepChunk(ch, budget) : false; }
     buildKickersAndRails(ch, segs);
+    if (MAP.halfpipe) buildPipe(ch);
+    if (MAP.bigair) buildBigAir(ch, segs);
     buildArches(ch, segs);
     if (MAP.lap) buildRaceTrack(ch, segs);
     if (ch.c === 0) buildStartArea(ch);
@@ -551,6 +553,9 @@ function gbBox(b, cxp, cyp, czp, yaw, pitch, sx, sy, sz, color) {
 }
 
 const C_PACK = lin('#eef4fd'), C_SIDE = lin('#d7e2f0'), C_LIP = lin('#2f7bff'), C_FLAG = lin('#ff6a1a'), C_POLE = lin('#20242c'), C_METAL = lin('#c3cad4');
+const C_ROCK = [lin('#5b5f66'), lin('#6e6a64'), lin('#4a4d53'), lin('#7b7f86')], C_POW = lin('#f7faff');
+// cliffs, pillows and wind lips are the mountain's own: plain snow, no paint, no flags
+const NATURAL = { cliff: 1, pillow: 1, lip: 1 };
 function buildKickersAndRails(ch, segs) {
   const kb = GB(), pb = GB();
   let nk = 0;
@@ -571,6 +576,14 @@ function buildKickersAndRails(ch, segs) {
         const x = k.x0 + k.dx * u + k.lx * v, z = k.z0 + k.dz * u + k.lz * v;
         const hr = kickerH(k, x, z);
         const y = visualH(x, z) + (hr > 0.02 ? hr + 0.03 : -0.08);
+        if (NATURAL[k.kind]) {
+          // the rock face of a cliff: broken up a little so it doesn't look poured
+          const face = k.kind === 'cliff' && u > k.L + 0.05 && hr > 0.3;
+          const j = face ? 0.25 * noise2(x * 0.9, z * 0.9 + y) : 0;
+          kb.p.push(x - k.dx * j, y, z - k.dz * j);
+          kb.c.push(...(face ? C_ROCK[(Math.floor(noise2(x * 0.5, y * 1.7) * 7 + 7) & 3)] : C_POW));
+          continue;
+        }
         kb.p.push(x, y, z);
         const lip = u > k.L - 0.5 && u <= k.L + 0.01 && hr > 0.25 && k.kind !== 'ramp';
         const side = Math.abs(v) > k.W / 2 - 0.7;
@@ -581,7 +594,7 @@ function buildKickersAndRails(ch, segs) {
       const i0 = base + a * (nv + 1) + bI, i1 = i0 + 1, i2 = i0 + nv + 1, i3 = i2 + 1;
       kb.i.push(i0, i1, i2, i1, i3, i2);
     }
-    if (k.kind !== 'ramp') {
+    if (k.kind !== 'ramp' && !NATURAL[k.kind]) {
       for (const sgn of [-1, 1]) {
         const v = sgn * (k.W / 2 + 0.6), u = k.L;
         const x = k.x0 + k.dx * u + k.lx * v, z = k.z0 + k.dz * u + k.lz * v, y = visualH(x, z);
@@ -603,11 +616,12 @@ function buildKickersAndRails(ch, segs) {
   for (const seg of segs) for (const r of seg.rails) {
     if (r.s < ch.s0 || r.s >= ch.s1) continue;
     const top = lin(r.color);
-    if (r.type === 'rail') gbCylinder(pb, r.ax, r.ay, r.az, r.bx, r.by, r.bz, 0.055, C_METAL);
+    if (r.type === 'rail') gbCylinder(pb, r.ax, r.ay - (r.rad ? r.rad - 0.06 : 0), r.az, r.bx, r.by - (r.rad ? r.rad - 0.06 : 0), r.bz, r.rad || 0.055, r.rad ? top : C_METAL);
     else {
       const yaw = Math.atan2(r.dx, r.dz), pitch = -Math.asin(r.dy);
-      gbBox(pb, (r.ax + r.bx) / 2, (r.ay + r.by) / 2 - 0.12, (r.az + r.bz) / 2, yaw, pitch, 0.95, 0.24, r.len, (i, v, w) => (w.y > 0.7 ? top : C_POLE));
+      gbBox(pb, (r.ax + r.bx) / 2, (r.ay + r.by) / 2 - 0.12, (r.az + r.bz) / 2, yaw, pitch, r.bw || 0.95, 0.24, r.len, (i, v, w) => (w.y > 0.7 ? top : C_POLE));
     }
+    if (r.rad) continue;   // tubes lie on the snow
     const nPost = Math.max(2, Math.ceil(r.len / 3.5));
     for (let i = 0; i <= nPost; i++) {
       const f = i / nPost;
@@ -619,6 +633,102 @@ function buildKickersAndRails(ch, segs) {
     const m = new THREE.Mesh(gbFinish(pb), MAT.prop);
     m.castShadow = true; m.receiveShadow = true;
     ch.group.add(m);
+  }
+}
+
+// HALFPIPE walls: one smooth mesh per chunk that follows the pipe shape (PIPE in 12_parks.js)
+const C_COPING = lin('#2f7bff'), C_DECK = lin('#f4f8ff'), C_BACK = lin('#dfe8f4');
+function buildPipe(ch) {
+  // columns across the pipe [offset, colour or null]. The coping is a thin crisp stripe: the top 0.3 m
+  // of the wall and 0.16 m of deck, with doubled columns so the colour doesn't bleed down the wall.
+  const nArc = 24, aMax = Math.asin(PIPE.top), half = [[0, null], [1.5, null], [3, null], [PIPE.F, null]];
+  const aC = PIPE.F + Math.sqrt(PIPE.R * PIPE.R - (PIPE.R * Math.cos(aMax) + 0.3) ** 2);
+  for (let i = 1; i < nArc; i++) { const a = PIPE.F + PIPE.R * Math.sin(aMax * i / nArc); if (a < aC - 0.01) half.push([a, null]); }
+  half.push([aC, C_SIDE], [aC, C_COPING], [PIPE.lip, C_COPING], [PIPE.lip + 0.16, C_COPING], [PIPE.lip + 0.16, C_DECK]);
+  for (const a of [PIPE.lip + 0.3, PIPE.lip + PIPE.deck * 0.5, PIPE.lip + PIPE.deck, PIPE.lip + PIPE.deck + PIPE.back * 0.5, PIPE.outer, PIPE.outer + 1.5]) half.push([a, null]);
+  const offs = [...half.slice(1).map(([v, c]) => [-v, c]).reverse(), ...half], nC = offs.length;
+  const rows = [];
+  for (let s = ch.s0; s <= ch.s1 + 0.01; s += 1) if (pipeEnv(s) > 0 || pipeEnv(s - 1) > 0 || pipeEnv(s + 1) > 0) rows.push(s);
+  if (rows.length < 2) return;
+  const b = GB();
+  for (const s of rows) {
+    const e = pipeEnv(s), t = trailDir(s), c = cx(s);
+    for (let j = 0; j < nC; j++) {
+      const [o, col] = offs[j], a = Math.abs(o);
+      const x = c + t.lx * o, z = -s + t.lz * o;
+      b.p.push(x, terrainH(x, z) + pipeProfile(a) * e + 0.04, z);
+      const u = a - PIPE.F;
+      b.c.push(...(col || (a > PIPE.lip + PIPE.deck + 0.1 ? C_BACK : a > PIPE.lip ? C_DECK : u > 0 && u > PIPE.uMax - 1.2 ? C_SIDE : C_PACK)));
+    }
+  }
+  for (let r = 0; r < rows.length - 1; r++) {
+    if (rows[r + 1] - rows[r] > 1.5) continue;
+    for (let j = 0; j < nC - 1; j++) {
+      const i0 = r * nC + j, i1 = i0 + 1, i2 = i0 + nC, i3 = i2 + 1;
+      b.i.push(i0, i1, i2, i1, i3, i2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
+  const p = g.attributes.position, uvs = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uvs[i * 2] = p.getX(i) / 7; uvs[i * 2 + 1] = (p.getZ(i) + p.getY(i)) / 7; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setIndex(b.i);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, MAT.kicker);
+  m.receiveShadow = true; m.castShadow = true;
+  ch.group.add(m);
+}
+
+// BIG AIR: a fine snow mesh over the kicker, table and knuckle (the normal terrain mesh is too coarse
+// for a sharp lip), with dye lines on the lip and knuckle and flags at the sides of the lip
+const C_DYE = lin('#2f7bff'), C_DYE2 = lin('#7fb4ff');
+function buildBigAir(ch, segs) {
+  const B = MAP.bigair;
+  for (const seg of segs) {
+    const sa = seg.s0 + B.mesh[0], sb = seg.s0 + B.mesh[1], lip = bigAirLip(seg);
+    if (sb < ch.s0 || sa >= ch.s1) continue;
+    const a = Math.max(sa, ch.s0), bEnd = Math.min(sb, ch.s1);
+    const rows = [];
+    for (let s = a; s <= bEnd + 1e-6;) { rows.push(s); s += Math.abs(s - lip - 0.5) < 2.5 ? 0.2 : 0.5; }
+    const w = runHW(lip), offs = [];
+    for (let o = -(w + 4); o <= w + 4 + 1e-6; o += 1) offs.push(o);
+    const nC = offs.length, b = GB();
+    for (const s of rows) {
+      const t = trailDir(s), c = cx(s), u = s - seg.s0;
+      const lipBand = u > B.lip - 0.45 && u < B.lip + 0.05, knuckle = Math.abs(u - (B.lip + 19)) < 0.3;
+      const mark = u > B.lip + 30 && u < B.lip + 115 && ((u - B.lip) % 10) < 0.5;
+      for (const o of offs) {
+        const x = c + t.lx * o, z = -s + t.lz * o;
+        b.p.push(x, terrainH(x, z) + 0.05, z);
+        const edge = Math.abs(o) > w - 0.5;
+        b.c.push(...(lipBand && !edge ? C_DYE : knuckle && Math.abs(o) % 4 < 2.5 ? C_DYE : mark && Math.abs(o) % 6 < 1.2 ? C_DYE2 : edge ? C_SIDE : C_PACK));
+      }
+    }
+    for (let r = 0; r < rows.length - 1; r++) for (let j = 0; j < nC - 1; j++) {
+      const i0 = r * nC + j, i1 = i0 + 1, i2 = i0 + nC, i3 = i2 + 1;
+      b.i.push(i0, i1, i2, i1, i3, i2);
+    }
+    const g = gbFinish(b), pa = g.attributes.position, uvs = new Float32Array(pa.count * 2);
+    for (let i = 0; i < pa.count; i++) { uvs[i * 2] = pa.getX(i) / 7; uvs[i * 2 + 1] = (pa.getZ(i) - pa.getY(i)) / 7; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    const m = new THREE.Mesh(g, MAT.kicker);
+    m.receiveShadow = true;
+    ch.group.add(m);
+    // flags on both sides of the lip
+    if (lip >= ch.s0 && lip < ch.s1) {
+      const pb = GB(), t = trailDir(lip);
+      for (const sgn of [-1, 1]) for (const du of [-6, 0]) {
+        const o = sgn * (w - 1.2), x = cx(lip + du) + t.lx * o, z = -(lip + du) + t.lz * o, y = terrainH(x, z);
+        gbCylinder(pb, x, y - 0.3, z, x, y + 4.2, z, 0.05, C_POLE);
+        gbBox(pb, x - t.lx * sgn * 0.45, y + 3.7, z - t.lz * sgn * 0.45, Math.atan2(t.lx, t.lz) + Math.PI / 2, 0, 0.03, 0.7, 0.9, C_FLAG);
+      }
+      const pm = new THREE.Mesh(gbFinish(pb), MAT.prop);
+      pm.castShadow = true;
+      ch.group.add(pm);
+    }
   }
 }
 
@@ -645,7 +755,7 @@ function makeBannerTexture(big, small, bg, fg) {
 function buildArchMesh(ch, x, z, s, label, small, bg) {
   const t = trailDir(s);
   const pb = GB();
-  const span = 34, hgt = 9.5;
+  const span = MAP.archSpan || 34, hgt = MAP.archH || 9.5;
   const yaw = Math.atan2(t.fx, t.fz);
   const stripeA = lin(bg[0]), stripeB = lin('#ffffff');
   for (const sgn of [-1, 1]) {

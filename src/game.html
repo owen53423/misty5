@@ -220,6 +220,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
 .t-btn{position:absolute;pointer-events:auto;border-radius:50%;font:400 24px var(--head);letter-spacing:1px;color:#0b1530;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 0 rgba(0,0,0,.25),0 10px 20px rgba(0,0,0,.25)}
 #t-jump{right:28px;bottom:34px;width:104px;height:104px;background:linear-gradient(180deg,#fff47e,#ffb800)}
 #t-grab{right:146px;bottom:30px;width:74px;height:74px;font-size:20px;background:linear-gradient(180deg,#b5fff6,#38c9c0)}
+#t-cork{right:154px;bottom:208px;width:72px;height:72px;font-size:19px;background:linear-gradient(180deg,#e9d5ff,#a855f7);color:#fff}
 .t-btn.on{transform:scale(.92);filter:brightness(1.1)}
 #t-help{position:absolute;left:14px;bottom:12px;font:800 11px var(--body);color:rgba(255,255,255,.7);max-width:45%}
 
@@ -514,7 +515,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     <div class="hud-air" id="h-air"></div>
     <div class="hud-popups" id="h-popups"></div>
     <div class="hud-center" id="h-center"></div>
-    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE</div>
+    <div class="hud-hint" id="h-hint">← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; C CORK (hold while spinning) &nbsp;·&nbsp; E FIRE &nbsp;·&nbsp; ESC PAUSE</div>
     <button class="hud-pause" id="h-pause" title="Pause">II</button>
     <div class="hud-fps hidden" id="h-fps"></div>
   </div>
@@ -524,7 +525,8 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     <button class="t-btn" id="t-grab">GRAB</button>
     <button class="t-btn" id="t-fire">FIRE</button>
     <button class="t-btn" id="t-jump">JUMP</button>
-    <div id="t-help">Drag left side: steer · up = tuck · down = brake. Leaving a jump: drag to spin &amp; flip (longer = more).</div>
+    <button class="t-btn" id="t-cork">CORK</button>
+    <div id="t-help">Drag left side: steer · up = tuck · down = brake. Leaving a jump: drag to spin &amp; flip (longer = more). Hold CORK while you spin to go off-axis.</div>
     <div id="t-race" class="hidden">
       <button class="t-rb" id="t-left" aria-label="Steer left">◀</button>
       <button class="t-rb" id="t-right" aria-label="Steer right">▶</button>
@@ -585,6 +587,10 @@ input[type=range]{width:160px;accent-color:#ffd93b}
             <button class="chip active" data-map="misty">MISTY PEAK</button>
             <button class="chip" data-map="rose">MT. ROSE</button>
             <button class="chip" data-map="park">SHRED PARK</button>
+            <button class="chip" data-map="halfpipe">HALFPIPE</button>
+            <button class="chip" data-map="bigair">BIG AIR</button>
+            <button class="chip" data-map="railjam">RAIL JAM</button>
+            <button class="chip" data-map="backcountry">BACKCOUNTRY</button>
           </div>
         </div>
         <div class="panel records">
