@@ -542,7 +542,7 @@ input[type=range]{width:160px;accent-color:#ffd93b}
     <button class="t-btn" id="t-fire">FIRE</button>
     <button class="t-btn" id="t-jump">JUMP</button>
     <button class="t-btn" id="t-cork">CORK</button>
-    <div id="t-help">Drag left side: steer · up = tuck · down = brake. Leaving a jump: drag to spin &amp; flip (longer = more). Hold CORK while you spin to go off-axis.</div>
+    <div id="t-help">Drag left side: steer · up = tuck · down = brake. In the air: hold a drag to spin &amp; flip, let go to stop. GRAB on the snow = butter. Hold CORK while you spin to go off-axis.</div>
     <div id="t-race" class="hidden">
       <button class="t-rb" id="t-left" aria-label="Steer left">◀</button>
       <button class="t-rb" id="t-right" aria-label="Steer right">▶</button>
@@ -745,8 +745,9 @@ input[type=range]{width:160px;accent-color:#ffd93b}
         <div class="row"><span>Screen shake</span><div class="seg" id="set-shake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="set-fps"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
         <div class="row"><span>Show me on the leaderboard</span><div class="seg" id="set-lb"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+        <div class="row"><span>Keyboard</span><div class="seg" id="set-keys"><button data-v="shred">SHREDSAUCE</button><button data-v="classic">CLASSIC</button></div></div>
         <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px"><span>Controls</span>
-          <span style="font-weight:700;color:var(--muted);line-height:1.6">Keyboard: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE jump (hold for a bigger pop) · Off a jump: hold ← → to spin, ↑ ↓ to flip as you leave the lip (hold longer = more rotation), SHIFT / F grab (direction picks the grab). ↓ brakes with a hockey stop, and turning hard at speed skids and scrubs speed · E, X or click: fire your blaster · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.</span></div>
+          <span style="font-weight:700;color:var(--muted);line-height:1.6" id="set-keyhelp"></span></div>
         <div class="row hidden" id="row-install"><span>Install Misty 5 as an app</span><button class="btn small blue" id="btn-install"><span>INSTALL</span></button></div>
         <div class="row hidden" id="row-ios"><span>Put Misty 5 on your Home Screen</span><a class="btn small blue" href="../download/Misty5.mobileconfig" style="text-decoration:none"><span>GET IT</span></a></div>
         <div class="row hidden" id="row-getapp"><span>Get the Android app</span><a class="btn small blue" href="../#app" target="_blank" rel="noopener" style="text-decoration:none"><span>GET IT</span></a></div>

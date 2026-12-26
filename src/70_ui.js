@@ -4,6 +4,12 @@
 const $ = (id) => document.getElementById(id);
 const SITE = !!window.MISTY_SITE;
 const IN_APP = !!window.MistyApp;   // running inside the Android app (android/)
+const INPUT_NONE = { x: 0, y: 0, jump: false, grab: false, fire: false, cork: false, grabKey: null, grabHand: 1, tweak: 0, butter: false };
+// Shredsauce-style grab keys: [key, grab, hand] (hand -1 = left, 1 = right)
+const SHRED_GRABS = [['KeyA', 'mute', -1], ['KeyZ', 'mute', 1], ['KeyS', 'safety', -1], ['KeyX', 'safety', 1], ['KeyD', 'japan', -1], ['KeyC', 'japan', 1],
+  ['KeyF', 'tail', -1], ['KeyV', 'tail', 1], ['KeyB', 'truck', 1]];
+const KEYHELP_SHRED = 'SHREDSAUCE keys: ← → steer (spin in the air) · ↑ tuck (front flip in the air) · ↓ brake (back flip in the air) · SPACE crouch, let go to pop (pop right at the lip to go higher). In the air, hold an arrow to rotate and let go to slow it down: you stop your own spin to land it. Grabs: A / Z mute, S / X safety, D / C japan, F / V tail (left / right hand), B truck driver; hold E or R with a grab to tweak it. N butter (↑ nose, ↓ tail, ← → to spin it on the snow), on a rail N presses. Q cork (hold it while you spin) · E or click fire · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab (butter on the snow), LB cork, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.';
+const KEYHELP_CLASSIC = 'CLASSIC keys: ← → / A D steer · ↑ W tuck · ↓ S brake · SPACE crouch, let go to pop. In the air, hold ← → to spin and ↑ ↓ to flip, let go to slow it down. SHIFT / F grab (the direction picks the grab) · N butter, or press on a rail · C / Q cork · E, X or click fire · ESC / P pause · M mute.<br>Gamepad: left stick, A jump, X grab (butter on the snow), LB cork, START pause.<br>Front flip + 540 spin = <b style="color:#ffd93b">MISTY 5</b>.';
 function siteURL() { return location.origin + location.pathname.replace(/play\/(index\.html)?$/, ''); }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 
@@ -556,6 +562,7 @@ const UI = {
     document.querySelectorAll('#set-shake button').forEach((b) => b.addEventListener('click', () => { save.settings.shake = b.dataset.v === '1'; persist(); this.syncSettings(); }));
     document.querySelectorAll('#set-fps button').forEach((b) => b.addEventListener('click', () => { save.settings.fps = b.dataset.v === '1'; persist(); this.syncSettings(); }));
     document.querySelectorAll('#set-lb button').forEach((b) => b.addEventListener('click', () => { save.settings.lb = b.dataset.v === '1'; persist(); this.syncSettings(); Leaderboard.push(true); if (this.tab === 'leaders') this.renderLeaders(); }));
+    document.querySelectorAll('#set-keys button').forEach((b) => b.addEventListener('click', () => { save.settings.keys = b.dataset.v; persist(); this.syncSettings(); }));
     $('lb-refresh').addEventListener('click', () => { AudioSys.play('click'); this.buildLeaders(true); });
     $('set-close').addEventListener('click', () => { AudioSys.play('click'); this.show('s-settings', false); });
   },
@@ -565,6 +572,8 @@ const UI = {
     document.querySelectorAll('#set-shake button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === st.shake));
     document.querySelectorAll('#set-fps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === st.fps));
     document.querySelectorAll('#set-lb button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === (st.lb !== false)));
+    document.querySelectorAll('#set-keys button').forEach((b) => b.classList.toggle('active', b.dataset.v === (st.keys === 'classic' ? 'classic' : 'shred')));
+    $('set-keyhelp').innerHTML = st.keys === 'classic' ? KEYHELP_CLASSIC : KEYHELP_SHRED;
     $('set-music').value = st.music; $('set-sfx').value = st.sfx;
     this.show('h-fps', st.fps);
     this.refreshAccount();
@@ -585,7 +594,10 @@ const UI = {
       $('touch').classList.toggle('race', race); this.show('t-race', race);
       for (const id of ['t-left', 't-right', 't-gas', 't-brake', 't-item', 't-hop']) $(id).classList.remove('on');
       $('h-hint').innerHTML = race ? '↑ GAS &nbsp;·&nbsp; ↓ BRAKE &nbsp;·&nbsp; ← → STEER &nbsp;·&nbsp; E USE ITEM &nbsp;·&nbsp; SPACE HOP (high in the air = trick + turbo) &nbsp;·&nbsp; ESC PAUSE'
-        : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE JUMP (hold = higher) &nbsp;·&nbsp; OFF A JUMP: HOLD ← → SPIN, ↑ ↓ FLIP (LONGER = MORE) &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; C CORK (hold while spinning)' + (Game.mode === 'trick' ? '' : ' &nbsp;·&nbsp; E FIRE') + ' &nbsp;·&nbsp; ESC PAUSE';
+        : (save.settings.keys === 'classic'
+          ? '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE CROUCH, LET GO TO POP &nbsp;·&nbsp; IN THE AIR: HOLD ← → SPIN, ↑ ↓ FLIP, LET GO TO STOP &nbsp;·&nbsp; SHIFT GRAB &nbsp;·&nbsp; N BUTTER &nbsp;·&nbsp; C CORK'
+          : '← → STEER &nbsp;·&nbsp; ↑ TUCK &nbsp;·&nbsp; ↓ STOP &nbsp;·&nbsp; SPACE CROUCH, LET GO TO POP &nbsp;·&nbsp; IN THE AIR: HOLD ← → SPIN, ↑ ↓ FLIP, LET GO TO STOP &nbsp;·&nbsp; GRABS A S D F Z X C V B (+E/R TWEAK) &nbsp;·&nbsp; N BUTTER &nbsp;·&nbsp; Q CORK')
+          + (Game.mode === 'trick' ? '' : ' &nbsp;·&nbsp; E FIRE') + ' &nbsp;·&nbsp; ESC PAUSE';
       this.itemShown = '';
     }
   },
@@ -645,7 +657,7 @@ const UI = {
     }
     // live trick name while you're in the air (completed halves of a spin, completed flips)
     let at = '';
-    if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch, sk.corkOn);
+    if (sk.state === 'air' && !Race.on) at = trickName(Math.floor(Math.abs(sk.spin) / Math.PI + 0.1) * 180, Math.trunc(sk.flip / TAU + Math.sign(sk.flip) * 0.08), sk.grabType, sk.takeoffSwitch, sk.corkOn, sk.grabTweaked);
     if (at !== this.airTxt) { const ha = $('h-air'); if (at) ha.textContent = at; ha.classList.toggle('on', !!at); this.airTxt = at; }
     const battle = Game.mode === 'battle', trick = Game.mode === 'trick';
     if (Race.on) { this.raceHud(); if (save.settings.fps) $('h-fps').textContent = Math.round(Game.fps) + ' FPS · ' + Q.label; return; }
@@ -1068,15 +1080,24 @@ const Input = {
   },
   override: null,
   read(inp) {
-    if (this.override) { Object.assign(inp, this.override); return; }
-    const k = this.keys;
-    let x = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
-    let y = (k.ArrowDown || k.KeyS ? 1 : 0) - (k.ArrowUp || k.KeyW ? 1 : 0);
-    let jump = !!k.Space, grab = !!(k.ShiftLeft || k.ShiftRight || k.KeyF || k.KeyJ || k.KeyK), cork = !!(k.KeyC || k.KeyQ);
-    let fire = !!(k.KeyE || k.KeyX || k.KeyL || this.mouseFire);
+    // an override (tests, autopilots) is the whole input: anything it leaves out is let go
+    if (this.override) { Object.assign(inp, INPUT_NONE, this.override); return; }
+    const k = this.keys, shred = save.settings.keys !== 'classic';
+    // SHREDSAUCE keys: arrows move, A S D F Z X C V B grab (left / right hand), E R tweak, N butter, Q cork.
+    // CLASSIC keys: arrows or WASD move, SHIFT or F grab (the direction picks the grab), C or Q cork.
+    let x = (k.ArrowRight || (!shred && k.KeyD) ? 1 : 0) - (k.ArrowLeft || (!shred && k.KeyA) ? 1 : 0);
+    let y = (k.ArrowDown || (!shred && k.KeyS) ? 1 : 0) - (k.ArrowUp || (!shred && k.KeyW) ? 1 : 0);
+    let grabKey = null, grabHand = 1;
+    if (shred) for (const [code, t, h] of SHRED_GRABS) if (k[code]) { grabKey = t; grabHand = h; break; }
+    let jump = !!k.Space, grab = !!(grabKey || k.ShiftLeft || k.ShiftRight || (!shred && (k.KeyF || k.KeyJ || k.KeyK)));
+    const tweak = grabKey && (k.KeyE || k.KeyR) ? 1 : 0;
+    let cork = !!(k.KeyQ || (!shred && k.KeyC)), butter = !!k.KeyN;
+    let fire = !!((k.KeyE && !tweak) || (!shred && k.KeyX) || k.KeyL || this.mouseFire);
     const T = this.touch;
     if (T.id !== null) { if (Math.abs(T.x) > 0.18) x = clamp(T.x * 1.25, -1, 1); if (Math.abs(T.y) > 0.3) y = clamp(T.y * 1.25, -1, 1); }
     jump = jump || T.jump || T.hop; grab = grab || T.grab; fire = fire || T.fire || T.item; cork = cork || T.cork;
+    // on a phone the GRAB button butters on the snow and presses on rails (it grabs in the air)
+    if (T.grab) butter = true;
     // race buttons: steer, gas and brake
     if (T.left || T.right) x = (T.right ? 1 : 0) - (T.left ? 1 : 0);
     if (T.brake) y = 1; else if (T.gas) y = -1;
@@ -1092,10 +1113,12 @@ const Input = {
       const b = (i) => pad.buttons[i] && pad.buttons[i].pressed;
       if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = -1; if (b(13)) y = 1;
       jump = jump || b(0); grab = grab || b(2) || b(1) || b(5); fire = fire || b(3) || b(6) || b(7); cork = cork || b(4);
+      if (b(2) || b(1) || b(5) || b(10) || b(11)) butter = true;
       const st = b(9);
       if (st && !this.padPrevStart) Game.onKey('PadStart');
       this.padPrevStart = st;
     }
     inp.x = x; inp.y = y; inp.jump = jump; inp.grab = grab; inp.fire = fire; inp.cork = cork;
+    inp.grabKey = grabKey; inp.grabHand = grabHand; inp.tweak = tweak; inp.butter = butter;
   },
 };

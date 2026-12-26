@@ -3,13 +3,13 @@
 // ============================================================
 const G = SETTINGS.gravity;
 const MAX_SPEED = SETTINGS.topSpeed;
-const GRAB_NAME = { safety: 'SAFETY', mute: 'MUTE', tail: 'TAIL', japan: 'JAPAN', indy: 'INDY' };
+const GRAB_NAME = { safety: 'SAFETY', mute: 'MUTE', tail: 'TAIL', japan: 'JAPAN', indy: 'INDY', truck: 'TRUCK DRIVER' };
 // grab names on other rides (these are full trick names, no "GRAB" added)
 const RIDE_GRAB_NAME = {
-  snowboard: { safety: 'MELON', mute: 'METHOD', tail: 'TAIL GRAB', japan: 'JAPAN', indy: 'INDY' },
-  snowmobile: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'HEEL CLICKER', japan: 'CAN CAN', indy: 'NAC NAC' },
-  sled: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE' },
-  tube: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE' },
+  snowboard: { safety: 'MELON', mute: 'METHOD', tail: 'TAIL GRAB', japan: 'JAPAN', indy: 'INDY', truck: 'STALEFISH' },
+  snowmobile: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'HEEL CLICKER', japan: 'CAN CAN', indy: 'NAC NAC', truck: 'SEAT GRAB' },
+  sled: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE', truck: 'SEAT GRAB' },
+  tube: { safety: 'NO HANDER', mute: 'SUPERMAN', tail: 'STARFISH', japan: 'CAN CAN', indy: 'SIDE SADDLE', truck: 'SEAT GRAB' },
 };
 // what the local player is riding right now
 function curRide() { return rideStatsOf(myEquip().ride); }
@@ -17,7 +17,7 @@ const SHORT_SPIN = { 540: '5', 720: '7', 900: '9', 1080: '10', 1260: '12', 1440:
 // freeski names: a flip plus a spin is off-axis. Forward = MISTY, backward = RODEO (up to a 540)
 // or CORK (720 and up, and every double or triple), so a double backflip with a 1080 is a DOUBLE CORK 10
 // With the CORK key held, any spin goes off-axis: CORK (backward) or BIO (forward, with ↑).
-function trickName(spinDeg, flips, grab, sw, cork) {
+function trickName(spinDeg, flips, grab, sw, cork, tweaked) {
   const nf = Math.abs(flips), front = flips > 0;
   const pre = nf === 2 ? 'DOUBLE ' : nf === 3 ? 'TRIPLE ' : nf > 3 ? 'QUAD ' : '';
   const sp = SHORT_SPIN[spinDeg] || String(spinDeg);
@@ -31,7 +31,9 @@ function trickName(spinDeg, flips, grab, sw, cork) {
   else name = pre + 'CORK ' + sp;
   if (sw && name) name = 'SWITCH ' + name;
   const rg = RIDE_GRAB_NAME[rideKindOf(myEquip())];
-  if (grab) name = name ? name + ' ' + (rg || GRAB_NAME)[grab] : rg ? rg[grab] : GRAB_NAME[grab] + ' GRAB';
+  // a grab you tweaked (E / R) says so: TWEAKED MUTE
+  const gn = grab ? (tweaked ? 'TWEAKED ' : '') + (rg || GRAB_NAME)[grab] : '';
+  if (grab) name = name ? name + ' ' + gn : rg || grab === 'truck' ? gn : gn + ' GRAB';
   return name;
 }
 
@@ -41,6 +43,11 @@ const _UP = new THREE.Vector3(0, 1, 0), _UPT = V3(), _QA = new THREE.Quaternion(
 function turnToward(a, b, step) { return a + clamp(wrapPi(b - a), -step, step); }
 // the heading (flat yaw) whose skis point along velocity v on the snow at (x, z): used to spot landings
 const _GIL = { h: 0, n: new THREE.Vector3(0, 1, 0) };
+// butter: how fast the skis pivot on the snow at full ← → (rad/s)
+const BUTTER_RATE = 3.8;
+// let go of a spin or flip and it slows down by A + B × speed (rad/s²); spinStopDist = how far it still turns
+const SPIN_STOP_A = 6, SPIN_STOP_B = 5, FLIP_STOP_A = 6, FLIP_STOP_B = 5;
+function spinStopDist(v) { return v > 0 ? (v - (SPIN_STOP_A / SPIN_STOP_B) * Math.log(1 + SPIN_STOP_B * v / SPIN_STOP_A)) / SPIN_STOP_B : 0; }
 // how deep the snow is right here (0 groomed .. 1 bottomless); cliffs, pillows and lips are powder too
 function powderAt() { return MAP.powder || 0; }
 function planeYaw(x, z, vx, vy, vz) {
@@ -73,8 +80,8 @@ const player = {
   // carving: edge = how far the skis are tipped (-1 left .. 1 right), slip = skis vs the way you're going
   edge: 0, slip: 0, skid: 0, skidSide: 1, hockeySide: 1, vyaw: 0, vyawRate: 0, load: 0, prevVy: 0, squash: 0, wobble: 0,
   airT: 0, spin: 0, flip: 0, spinVel: 0, flipVel: 0, grabType: null, grabT: 0, takeoffSwitch: false, flipArmed: true, airMaxH: 0,
-  // tricks: throwS/throwF = how hard you threw the spin/flip off the lip, shape = tucked (>1) or opened out (<1)
-  throwS: 0, throwF: 0, shapeS: 1, shapeF: 1, tLand: 1, tLandAt: 0, throwDone: false, landYawT: 0,
+  // tricks: shape = tucked (>1) or opened out (<1); carry = spin you take off with; windUp = pre-wound pop
+  shapeS: 1, shapeF: 1, tLand: 1, tLandAt: 0, landYawT: 0, carry: null, windUp: 0, grabGeneric: false,
   upN: new THREE.Vector3(0, 1, 0), drawYaw: 0,   // which way is "up" and which way the drawn skier faces
   rail: null, railT: 0, railSpeed: 0, railDist: 0, railStyle: 0, railStyleChanged: false, railStartStyle: 0, sparkAcc: 0,
   crashT: 0, tumbleVel: V3(), tumbleRot: V3(), tumble: V3(), invuln: 0,
@@ -87,6 +94,7 @@ const player = {
   },
   get s() { return -this.pos.z; },
   reset(s) {
+    if (this.ragdoll) { Ragdoll.stop(); this.ragdoll = false; }
     const t = trailDir(s);
     const x = cx(s), z = -s;
     this.pos.set(x, groundH(x, z), z);
@@ -122,9 +130,16 @@ const player = {
       }
     } else if (this.state === 'air') {
       if (!this.flipArmed && Math.abs(inp.y) < 0.3) this.flipArmed = true;
-      if (inp.grab && !this.grabType) {
+      // a grab key (Shredsauce keys) picks its own grab and hand; the classic GRAB button uses the direction
+      if (inp.grabKey && (inp.grabKey !== this.grabType || inp.grabHand !== this.grabHand)) {
+        this.grabType = inp.grabKey; this.grabHand = inp.grabHand; this.grabGeneric = false;
+      } else if (inp.grab && !this.grabType) {
         this.grabType = inp.y < -0.3 ? 'mute' : inp.y > 0.3 ? 'tail' : inp.x < -0.3 ? 'japan' : inp.x > 0.3 ? 'indy' : 'safety';
+        this.grabHand = this.grabType === 'japan' ? -1 : 1; this.grabGeneric = true;
       }
+      // tweak: hold E or R with a grab to push it further
+      this.grabTweak = approach(this.grabTweak || 0, this.grabType && inp.tweak ? 1 : 0, 5 * dt);
+      if (this.grabTweak > 0.6) this.grabTweaked = true;
       if (!inp.grab && this.grabType) { this.grabDone = this.grabType; this.grabType = null; }
     }
     this.prevJump = inp.jump;
@@ -154,9 +169,13 @@ const player = {
     groundInfo(this.pos.x, this.pos.z);
     const n = GI.n;
     const spd = this.vel.length(), sf = clamp(spd / 35, 0, 1);
-    const tuck = inp.tuck, brake = inp.brake;
     const R = curRide(), kind = rideKindOf(myEquip());
     const race = Game.mode === 'race', X = this.rx, spun = race && X.spinT > 0;
+    // BUTTER (N, or GRAB on a phone): rock onto the noses (↑ or nothing) or the tails (↓); the skis pivot flat
+    // on the snow and ← → spins them round under you. Let go and they slide back in line (forwards or switch).
+    const butter = !!inp.butter && !race && (kind === 'skis' || kind === 'snowboard');
+    if (!butter && this.butterOn) this.endButter();
+    const tuck = inp.tuck && !butter, brake = inp.brake && !butter;
     const sm = Admin.speedMul();
     // skis and boards brake with a hockey stop: skis thrown across the hill, edges dug in
     const hockey = brake && !race && (kind === 'skis' || kind === 'snowboard');
@@ -172,7 +191,14 @@ const player = {
     skiDirOn(this.heading, n, _F);
     const fwd = vs < 1.5 || _V.dot(_F) >= -0.3, axis = fwd ? 1 : -1;
     let slip = vs > 1.5 ? slipAngle(_V, _T.copy(_F).multiplyScalar(axis), n) : 0;
-    if (vs > 2.5) {
+    if (butter) {
+      if (!this.butterOn) { this.butterOn = true; this.butterRot = 0; }
+      this.butterNose = !(inp.y > 0.3);
+      this.butterRate = -inp.x * BUTTER_RATE;
+      this.edge = approach(this.edge, 0, 8 * dt);
+      this.heading += this.butterRate * dt; this.butterRot += this.butterRate * dt;
+      slip = vs > 1.5 ? slipAngle(_V, skiDirOn(this.heading, n, _T).multiplyScalar(axis), n) : 0;
+    } else if (vs > 2.5) {
       if (hockey) {
         // skis thrown almost straight across your path (in the slope plane)
         const side = Math.abs(this.edge) > 0.2 ? -Math.sign(this.edge) : (Math.sign(slip) || this.hockeySide), a = side * 1.42;
@@ -240,8 +266,9 @@ const player = {
       _T.copy(_F).multiplyScalar(axis);
       _L.crossVectors(n, _T).normalize();
       const vLat = this.vel.dot(_L), beta = Math.atan2(Math.abs(vLat), Math.abs(this.vel.dot(_T)));
-      const hold = N * (2.9 + 1.1 * Math.abs(this.edge)) * R.grip * SETTINGS.edgeGrip * (tuck && !race ? 0.85 : 1) * (race ? 1.5 : 1) * Math.max(1, sm) * (1 - 0.1 * pw);
-      const scrub = N * (hockey ? 1.6 : 0.95) * Math.min(1, R.grip + 0.25) * (1 + 0.3 * pw);
+      // buttering, the skis are flat and pivoting: almost no edge hold, and they slide sideways easily
+      const hold = N * (2.9 + 1.1 * Math.abs(this.edge)) * R.grip * SETTINGS.edgeGrip * (tuck && !race ? 0.85 : 1) * (race ? 1.5 : 1) * Math.max(1, sm) * (1 - 0.1 * pw) * (butter ? 0.1 : 1);
+      const scrub = N * (hockey ? 1.6 : 0.95) * Math.min(1, R.grip + 0.25) * (1 + 0.3 * pw) * (butter ? 0.5 : 1);
       const F = lerp(hold * Math.tanh(beta / 0.07), scrub, smoothstep(0.45, 1.25, beta));
       this.vel.addScaledVector(_L, -Math.sign(vLat) * Math.min(Math.abs(vLat), F * dt));
       if (drag || (hockey && s2 < 3)) { const l = this.vel.length(); if (l > 1e-4) this.vel.multiplyScalar(Math.max(0, l - (drag ? 6.5 : 4) * dt) / l); }
@@ -277,6 +304,8 @@ const player = {
   ollie() {
     groundInfo(this.pos.x, this.pos.z);
     const pop = (4.4 + (this.jumpCharge / 0.6) * 3.4) * SETTINGS.jumpPower * curRide().jump;
+    // pre-wind: holding ← or → as you pop starts the spin for you
+    if (Math.abs(this.input.x) > 0.4 && Game.mode !== 'race') this.windUp = -Math.sign(this.input.x) * SETTINGS.spinSpeed * curRide().spin * 0.55;
     this.vel.addScaledVector(GI.n, pop * 0.55);
     this.vel.y += pop * 0.45;
     this.pos.y += 0.06;
@@ -285,20 +314,31 @@ const player = {
     AudioSys.play('jump');
     FX.burst('land', this.pos.x, this.pos.y, this.pos.z, { power: 0.4 });
   },
+  // a butter you let go of on the snow: half turns and more count as a trick
+  endButter() {
+    const deg = Math.round(Math.abs(this.butterRot || 0) / Math.PI) * 180;
+    this.butterOn = false; this.butterRate = 0; this.butterRot = 0;
+    if (deg >= 180 && this.state === 'ground') Game.onButter(deg, this.butterNose);
+  },
   takeoff() {
     this.state = 'air'; this.grounded = false;
     this.airT = 0; this.spin = 0; this.flip = 0; this.spinVel = 0; this.flipVel = 0;
-    this.throwS = 0; this.throwF = 0; this.shapeS = 1; this.shapeF = 1; this.tLandAt = 0; this.throwDone = false;
-    this.corkOn = false; this.corkFront = false; this.corkN = 0; this.spotT = 0;
+    this.shapeS = 1; this.shapeF = 1; this.tLandAt = 0;
+    this.corkOn = false; this.corkFront = false; this.corkN = 0;
+    // rotation you take off with: a carve (how fast you're turning), a butter, or a pre-wound pop
+    this.carry = this.butterOn ? this.butterRate : Math.abs(this.turnRate) > 0.6 ? clamp(this.turnRate * 0.55, -2.6, 2.6) : 0;
+    if (this.windUp) { this.carry = this.windUp; this.windUp = 0; }
+    this.butterOn = false; this.butterRot = 0;   // a butter into the lip turns into the spin
     this.skid = 0; this.squash = 0;
-    this.grabType = null; this.grabT = 0; this.grabDone = null; this.grabUsed = null;
-    this.flipArmed = Math.abs(this.input.y) < 0.3;
+    this.grabType = null; this.grabT = 0; this.grabDone = null; this.grabUsed = null; this.grabTweak = 0; this.grabTweaked = false; this.grabHand = 1; this.grabGeneric = false;
+    this.flipArmed = Math.abs(this.input.y) < 0.3; this.spinArmed = Math.abs(this.input.x) < 0.25;
     const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
     this.takeoffSwitch = (this.vel.x * fx + this.vel.z * fz) < 0;
     this.airMaxH = 0;
     this.trackBreak = true;
     // out of a halfpipe: the top of the wall is vertical, so you fly straight up and drop back in
     const pw = pipeWallSide(this.pos.x, this.pos.z);
+    this.pipeAir = !!pw;
     if (pw) {
       const t = trailDir(this.s), vl = this.vel.x * t.lx + this.vel.z * t.lz;
       const want = -pw * (0.45 + 0.1 * Math.max(0, this.vel.y));
@@ -319,61 +359,71 @@ const player = {
     // how long until the snow comes back up (checked about 12 times a second)
     this.tLandAt -= dt;
     if (this.tLandAt <= 0) { this.tLand = this.predictLand(); this.tLandAt = 0.08; } else this.tLand = Math.max(0, this.tLand - dt);
-    const race = Game.mode === 'race', rs = curRide().spin;
-    // THE THROW: rotation only starts as you leave the lip. Hold a direction to throw a spin or flip,
-    // longer = harder. After that it keeps going on its own (you can't start or stop it in the air).
-    const win = !race && this.airT > 0.08 && this.airT < 0.55, hang = this.airT + this.tLand;
+    const race = Game.mode === 'race', rs = curRide().spin, hang = this.airT + this.tLand;
+    // AIR CONTROL (like Shredsauce): hold ← → to spin and ↑ ↓ to flip, any time in the air. Holding winds
+    // the rotation up, letting go lets it slow to a stop, pushing the other way stops it sooner. A spin you
+    // carry off the lip (carving, buttering or a pre-wound pop) keeps going. Little bumps never spin you.
     const spinIn = race ? 0 : -inp.x, flipIn = race || !this.flipArmed ? 0 : -inp.y;
-    if (win && !inp.grab) {
-      // nobody spins off a little bump: you need enough hang time to get it round
-      // (while you hold GRAB the stick only picks the grab)
-      if (Math.abs(spinIn) > 0.25 && hang > 0.6) this.throwS = clamp(this.throwS + Math.sign(spinIn) * dt / 0.4, -1, 1);
-      // CORK: hold the cork key while you throw a spin and it goes off-axis. The flip rides on the spin
-      // (no separate flip throw); ↑ with it rolls forward instead (a BIO).
-      if (inp.cork && !race && Math.abs(spinIn) > 0.25 && hang > 0.75) { this.corkOn = true; this.throwF = 0; }
-      if (this.corkOn) { if (flipIn > 0.3) this.corkFront = true; }
-      else if (Math.abs(flipIn) > 0.3 && hang > 0.75) this.throwF = clamp(this.throwF + Math.sign(flipIn) * dt / 0.4, -1, 1);
-    }
-    // a half-hearted throw never gets going: the skier just steadies it
-    if (!win && this.airT >= 0.55 && !this.throwDone) {
-      this.throwDone = true;
-      if (Math.abs(this.throwS) < 0.2) { this.throwS = 0; this.corkOn = false; }
-      if (Math.abs(this.throwF) < 0.22) this.throwF = 0;
-    }
-    const wS = this.throwS * SETTINGS.spinSpeed * rs, wF = this.throwF * SETTINGS.flipSpeed * rs;
-    if (!win) {
-      // body shape: tuck up to rotate faster, open out to slow down. Your skier spots the landing and
-      // picks the shape that lands it clean; holding the spin / flip goes for more, the other way for less.
-      // (landYawT: the heading that lines the skis up with the snow you're about to land on)
-      const vyaw = this.landYawT;
-      this.shapeS = this.spot(this.shapeS, this.spin, wS, Math.PI, wrapPi(vyaw - this.heading), spinIn, 0.4, 0.3, dt);
-      if (this._spotT != null) this.spotT = this._spotT;
-      if (!this.corkOn) this.shapeF = this.spot(this.shapeF, this.flip, wF, TAU, 0, flipIn, 0.5, 0.5, dt);
-      // not spinning: line the skis up with where you're flying (whichever way round is closer)
-      if (Math.abs(this.throwS) < 0.05) {
-        const fw = Math.abs(wrapPi(vyaw - this.heading)) < Math.PI / 2;
-        this.heading = turnToward(this.heading, vyaw + (fw ? 0 : Math.PI), 1.8 * dt);
-      }
-    }
-    this.spinVel = approach(this.spinVel, wS * this.shapeS, (win ? 24 : 10) * dt);
-    this.spin += this.spinVel * dt;
+    const sMax = SETTINGS.spinSpeed * rs * 1.3, fMax = SETTINGS.flipSpeed * rs * 1.25;
+    // steering as you go over a roller doesn't spin you: a key you were already holding only counts on a
+    // real jump (over a second of air); let go and press again and it spins you on anything over 0.7 s
+    if (!this.spinArmed && Math.abs(inp.x) < 0.25) this.spinArmed = true;
+    const canSpin = !race && this.airT > 0.06 && hang > 0.7 && (this.spinArmed || hang > 1.0), canFlip = !race && this.airT > 0.06 && hang > 0.7;
+    if (this.carry !== null && this.airT > 0.02) { if (hang > 0.55) this.spinVel = clamp(this.carry, -sMax, sMax); this.carry = null; }
+    // with the classic GRAB button the stick picks the grab, so it doesn't spin you while you hold it
+    const holdS = canSpin && Math.abs(spinIn) > 0.25 && !(inp.grab && this.grabGeneric);
+    if (holdS) {
+      const d = Math.sign(spinIn), acc = sMax / 0.25 * (d * this.spinVel < 0 ? 2.4 : 1);
+      this.spinVel = clamp(this.spinVel + d * acc * Math.min(1, Math.abs(spinIn) * 1.3) * dt, -sMax, sMax);
+    } else this.spinVel = approach(this.spinVel, 0, (SPIN_STOP_A + SPIN_STOP_B * Math.abs(this.spinVel)) * dt);
+    // CORK: hold the cork key while you're spinning and the spin goes off-axis: the flip rides on it
+    // (1 inversion up to a 900, 2 from a 1080, 3 from a 1620); ↑ with it rolls forward instead (a BIO)
+    if (inp.cork && canFlip && Math.abs(this.spinVel) > 2) this.corkOn = true;
+    const holdF = canFlip && !this.corkOn && Math.abs(flipIn) > 0.3 && !(inp.grab && this.grabGeneric);
+    if (this.corkOn && flipIn > 0.3) this.corkFront = true;
+    // where the spin would stop if you let go now, moved to the nearest angle that lands
+    const off = wrapPi(this.landYawT - this.heading), dS = Math.sign(this.spinVel || this.spin || 1);
+    const sStop = this.spin + dS * spinStopDist(Math.abs(this.spinVel));
+    const sLand = off + Math.round((sStop - off) / Math.PI) * Math.PI;
     if (this.corkOn) {
-      // the off-axis flip is spread over the whole spin: corkN inversions (1 up to a 900, 2 from a 1080,
-      // 3 from a 1620), all the way round right as the spin comes round for the landing
-      const est = Math.abs(this.spin) + Math.abs(wS) * this.tLand, tgt = Math.max(Math.PI, this.throwDone && this.spotT ? Math.abs(this.spotT) : est);
-      // how many inversions follows the spin you're going for, until you're halfway round (then it's set)
-      const prog = clamp(Math.abs(this.spin) / tgt, 0, 1);
-      if (!this.corkN || prog < 0.5) this.corkN = Math.max(1, Math.floor((tgt * 180 / Math.PI + 20) / 540));
-      const goal = (this.corkFront ? 1 : -1) * TAU * this.corkN * prog;
-      const f2 = approach(this.flip, goal, 16 * dt);
+      const tgt = Math.max(Math.PI, Math.abs(sLand)), prog = clamp(Math.abs(this.spin) / tgt, 0, 1);
+      // how many inversions follows the spin you're going for: it can grow while you keep winding it up,
+      // and it's set once you let go and you're halfway round
+      const nWant = Math.max(1, Math.floor((tgt * 180 / Math.PI + 20) / 540));
+      if (holdS) this.corkN = Math.max(this.corkN, nWant); else if (!this.corkN || prog < 0.5) this.corkN = nWant;
+      const f2 = approach(this.flip, (this.corkFront ? 1 : -1) * TAU * this.corkN * prog, 16 * dt);
       this.flipVel = (f2 - this.flip) / dt; this.flip = f2;
     } else {
-      this.flipVel = approach(this.flipVel, wF * this.shapeF, (win ? 20 : 9) * dt);
+      if (holdF) {
+        const d = Math.sign(flipIn), acc = fMax / 0.3 * (d * this.flipVel < 0 ? 2.2 : 1);
+        this.flipVel = clamp(this.flipVel + d * acc * dt, -fMax, fMax);
+      } else this.flipVel = approach(this.flipVel, 0, (FLIP_STOP_A + FLIP_STOP_B * Math.abs(this.flipVel)) * dt);
       this.flip += this.flipVel * dt;
     }
-    if (this.throwDone) {
-      if (!this.throwS) this.spin = approach(this.spin, Math.round(this.spin / Math.PI) * Math.PI, 1.5 * dt);
-      if (!this.throwF && !this.corkOn) this.flip = approach(this.flip, Math.round(this.flip / TAU) * TAU, 1.5 * dt);
+    this.spin += this.spinVel * dt;
+    // body language: tucked while you wind it up, opened out while it slows down
+    this.shapeS = holdS ? 1.2 : Math.abs(this.spinVel) > 0.6 ? 0.75 : 1;
+    this.shapeF = holdF || this.corkOn ? 1.25 : Math.abs(this.flipVel) > 0.6 ? 0.7 : 1;
+    // not spinning and nearly straight: the skis drift round to line up with where you're flying
+    // (forwards or switch, whichever is closer). Way off and they stay way off.
+    if (!holdS && Math.abs(this.spinVel) < 0.4 && !race) {
+      const e = wrapPi(this.landYawT - this.heading - this.spin), fw = Math.abs(e) < Math.PI / 2, e2 = fw ? e : wrapPi(e + Math.PI);
+      // (out of a halfpipe wall you always turn back in: the drift works all the way round there)
+      if (Math.abs(e2) < 1.0 || this.pipeAir) this.heading = turnToward(this.heading, this.heading + e2, (this.pipeAir ? 2.4 : 0.9) * dt);
+    }
+    // A LITTLE HELP: right before touchdown, a spin or flip that's nearly lined up gets eased the rest of
+    // the way (landingHelp in game-settings.js: 0 = none, 1 = a little, 2 = lots)
+    const help = clamp(SETTINGS.landingHelp, 0, 2);
+    if (help > 0 && !race && this.tLand < 0.3 && hang > 0.5) {
+      const T = Math.max(this.tLand, 0.05);
+      if (!holdS) {
+        const end = this.spin + this.spinVel * T, k = Math.round((end - off) / Math.PI), err = off + k * Math.PI - end;
+        if (Math.abs(err) < 0.7 * help) this.spinVel = approach(this.spinVel, clamp((off + k * Math.PI - this.spin) / T, -sMax, sMax), 28 * help * dt);
+      }
+      if (!holdF && !this.corkOn) {
+        const end = this.flip + this.flipVel * T, k = Math.round(end / TAU), err = k * TAU - end;
+        if (Math.abs(err) < 0.75 * help) this.flipVel = approach(this.flipVel, clamp((k * TAU - this.flip) / T, -fMax, fMax), 28 * help * dt);
+      }
     }
     if (this.grabType) { this.grabT += dt; this.grabUsed = this.grabType; }
     this.pos.addScaledVector(this.vel, dt);
@@ -394,24 +444,6 @@ const player = {
     }
     this.landYawT = planeYaw(x, z, vx, vy, vz);
     return Math.min(t, 4);
-  },
-  // spotting the landing: pick a body shape (1 = normal, more = tucked tight, less = opened out) that
-  // brings the rotation round to a landable angle (off + k * period) right as you touch down.
-  // Tucking changes a flip more than a spin, so flips get a wider range (open/tuck = how far each way).
-  spot(shape, ang, w, period, off, intent, open, tuck, dt) {
-    const help = clamp(SETTINGS.landingHelp, 0, 2), lo = 1 - open * help, hi = 1 + tuck * help;
-    const tL = this.tLand, aw = Math.abs(w);
-    this._spotT = null;
-    if (aw < 0.2 || tL < 0.06) return shape;
-    const dir = Math.sign(w), a = ang * dir, o = off * dir, reach = aw * tL;
-    const kLo = Math.ceil((a + reach * lo - o) / period), kHi = Math.floor((a + reach * hi - o) / period);
-    let k = Math.round((a + reach - o) / period);
-    if (kLo <= kHi) {
-      const want = Math.abs(intent) > 0.25 ? (Math.sign(intent) === dir ? 1 : -1) : 0;
-      k = want > 0 ? kHi : want < 0 ? kLo : clamp(k, kLo, kHi);
-    }
-    this._spotT = (o + k * period) * dir;   // the angle this is aiming to land at
-    return approach(shape, clamp((o + k * period - a) / reach, lo, hi), 4 * dt);
   },
   land() {
     groundInfo(this.pos.x, this.pos.z);
@@ -451,7 +483,7 @@ const player = {
     if (result === 'sketchy') this.wobble = 1;
     const spinDeg = Math.round(Math.abs(spinTotal) / Math.PI) * 180;
     const flips = Math.round(flipTotal / TAU);
-    Game.onLanding({ spinDeg, flips, grab, grabT: this.grabT, airT: this.airT, sw: this.takeoffSwitch, result, impact, height: this.airMaxH, stomp, hard: hit > 21, cork, alignErr, flipErr });
+    Game.onLanding({ spinDeg, flips, grab, grabT: this.grabT, airT: this.airT, sw: this.takeoffSwitch, result, impact, height: this.airMaxH, stomp, hard: hit > 21, cork, alignErr, flipErr, tweaked: !!this.grabTweaked && !!grab });
     FX.burst('land', this.pos.x, this.pos.y, this.pos.z, { power: clamp(impact / 8, 0.3, 1.6), vx: this.vel.x, vz: this.vel.z });
     AudioSys.play('land', clamp(impact / 9, 0.3, 1.2));
     Cam.shake(clamp(impact / 25, 0.02, 0.35));
@@ -488,7 +520,7 @@ const player = {
     this.rail = r; this.railT = t;
     this.railSpeed = Math.max(6, this.vel.x * r.dx + this.vel.y * r.dy + this.vel.z * r.dz);
     this.railDist = 0;
-    this.railStyle = sideways ? 1 : 0; this.railStartStyle = this.railStyle; this.railStyleChanged = false;
+    this.railStyle = sideways ? 1 : 0; this.railStartStyle = this.railStyle; this.railStyleChanged = false; this.pressT = 0; this.railPress = 0;
     this.heading = yawR; this.spin = 0; this.flip = 0;
     this.trackBreak = true;
     AudioSys.play('land', 0.4);
@@ -506,6 +538,10 @@ const player = {
     this.railStyle = damp(this.railStyle, want ? 1 : this.railStartStyle, 10, dt);
     if ((this.railStyle > 0.5) !== before) this.railStyleChanged = true;
     this.heading = Math.atan2(-r.dx, -r.dz);
+    // PRESS (N, or GRAB on a phone): ↑ or nothing = nose press, ↓ = tail press
+    const pr = inp.butter ? (inp.y > 0.3 ? -1 : 1) : 0;
+    this.railPress = approach(this.railPress || 0, pr, 6 * dt);
+    if (Math.abs(this.railPress) > 0.6) { this.pressT += dt; this.pressNose = this.railPress > 0; }
     this.sparkAcc += dt;
     if (this.sparkAcc > 0.04) { this.sparkAcc = 0; FX.burst('grind', this.pos.x, this.pos.y, this.pos.z); }
     Game.onGrindTick(this.railSpeed * dt);
@@ -517,7 +553,10 @@ const player = {
     const r = this.rail;
     if (!r) return;
     this.vel.set(r.dx * this.railSpeed, r.dy * this.railSpeed + (pop ? 5.2 : 1.8), r.dz * this.railSpeed);
-    const style = this.railStyleChanged ? 'SWITCH-UP' : this.railStartStyle > 0.5 ? 'BOARDSLIDE' : (this.railStyle > 0.5 ? 'LIPSLIDE' : '50-50');
+    let style = this.railStyleChanged ? 'SWITCH-UP' : this.railStartStyle > 0.5 ? 'BOARDSLIDE' : (this.railStyle > 0.5 ? 'LIPSLIDE' : '50-50');
+    // pressed for most of the slide: it's a press
+    if (this.pressT > 0.5 * this.railDist / Math.max(4, this.railSpeed)) style = (this.pressNose ? 'NOSE PRESS' : 'TAIL PRESS') + (style === '50-50' ? '' : ' ' + style);
+    this.railPress = 0; this.pressT = 0;
     const name = r.jib != null ? (r.jib ? r.jib + ' ' : '') + style : (r.type === 'box' ? 'BOX ' : '') + style;
     Game.onRailDone(name, this.railDist);
     this.rail = null;
@@ -532,7 +571,18 @@ const player = {
     this.tumbleVel.y = 2.5 + Math.random() * 2.5;
     this.tumbleRot.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 12);
     this.tumble.set(0, 0, 0);
-    this.rail = null; this.spin = 0; this.flip = 0; this.grabType = null;
+    // RAGDOLL on skis: the body keeps most of its speed (it bounces back off a tree), tumbling the way
+    // you were already turning, and the Yeti throws you up in the air
+    const kind = rideKindOf(myEquip());
+    this.ragdoll = kind === 'skis' && Game.mode !== 'race';
+    if (this.ragdoll) {
+      const hard = reason === 'tree' || reason === 'rock';
+      _V.copy(this.vel).multiplyScalar(hard ? -0.15 : reason === 'yeti' ? 0.05 : 0.8);
+      _V.y += reason === 'yeti' ? 6.5 : hard ? 1.6 : 1.0;
+      _S.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 5);
+      Ragdoll.start(this.rig, _V, _S);
+    }
+    this.rail = null; this.spin = 0; this.flip = 0; this.grabType = null; this.butterOn = false; this.butterRot = 0;
     this.trackBreak = true;
     FX.burst('crash', this.pos.x, this.pos.y, this.pos.z);
     AudioSys.play('crash');
@@ -541,6 +591,16 @@ const player = {
   },
   crashStep(dt) {
     this.crashT += dt;
+    if (this.ragdoll) {
+      Ragdoll.step(dt);
+      const P = Ragdoll.p[0], Q = Ragdoll.q[0];
+      this.pos.set(P.x, groundH(P.x, P.z), P.z);
+      this.vel.set(P.x - Q.x, P.y - Q.y, P.z - Q.z).multiplyScalar(120);
+      if (Ragdoll.hit > 5) { FX.burst('land', P.x, P.y - 0.3, P.z, { power: clamp(Ragdoll.hit / 10, 0.3, 1) }); if (Ragdoll.hit > 8) AudioSys.play('land', clamp(Ragdoll.hit / 14, 0.3, 1)); }
+      // back on your feet once you've come to a stop (or after a few seconds)
+      if ((this.crashT > 2.8 || (this.crashT > 1.5 && Ragdoll.speed < 2.2)) && Game.state === 'playing') this.respawn();
+      return;
+    }
     this.tumbleVel.y -= G * dt;
     this.pos.addScaledVector(this.tumbleVel, dt);
     const gh = groundH(this.pos.x, this.pos.z);
@@ -556,6 +616,7 @@ const player = {
     if (this.crashT > 1.7 && Game.state === 'playing') this.respawn();
   },
   respawn() {
+    if (this.ragdoll) { Ragdoll.stop(); this.ragdoll = false; }
     let s = this.s, x = this.pos.x;
     // party Battle: come back near the closest player ahead so nobody gets left behind
     if (Game.mode === 'battle') { const cs = Net.catchUpS(s); if (cs > s) { s = cs; x = cx(s); } }
@@ -633,6 +694,16 @@ const player = {
     const sp = this.vel.length();
     this.turnRate = wrapPi(this.heading - this.prevHeading) / Math.max(dt, 1e-4);
     this.prevHeading = this.heading;
+    if (st === 'crash' && this.ragdoll) {
+      // RAGDOLL: the bones follow the simulated body (see 52_ragdoll.js); others get a tumble around the hips
+      Ragdoll.apply(r);
+      this.drawY = Ragdoll.p[0].y - 0.95; this.drawYaw = this.heading;
+      this.netAir = Ragdoll.netPose(this.heading);
+      r.root.visible = true;
+      FX.tracks.cut();
+      return;
+    }
+    this.netAir = null;
     let ty = this.pos.y;
     if (st === 'ground') {
       // parks with their own smooth snow mesh (Big Air) are drawn right on the real slope
@@ -661,10 +732,20 @@ const player = {
     } else if (st === 'crash') {
       r.air.rotation.set(this.tumble.x, this.tumble.y, this.tumble.z);
     } else if (st === 'grind') {
-      r.air.rotation.set(0, this.railStyle * Math.PI / 2, 0);
+      // nose / tail press: lean along the skis (yaw first, so it works in a boardslide too)
+      r.air.rotation.order = 'YXZ';
+      r.air.rotation.set(-this.railPress * 0.3, this.railStyle * Math.PI / 2, 0);
     } else {
       r.air.rotation.set(0, 0, 0);
     }
+    if (st !== 'grind') r.air.rotation.order = 'XYZ';
+    // butter: rock onto the tips (or the tails) and keep that end on the snow
+    this.butterPitch = damp(this.butterPitch || 0, st === 'ground' && this.butterOn ? (this.butterNose ? 0.3 : -0.28) : 0, 12, dt);
+    if (st === 'ground' && Math.abs(this.butterPitch) > 0.003) {
+      const ph = -this.butterPitch, tipZ = this.butterPitch > 0 ? -0.85 : 0.75, vy = 0.02 - 0.95, c = Math.cos(ph), sn = Math.sin(ph);
+      r.air.rotation.set(ph, 0, 0);
+      r.air.position.set(0, 0.95 + vy - (vy * c - tipZ * sn), tipZ - (vy * sn + tipZ * c));
+    } else r.air.position.set(0, 0.95, 0);
     // lean into the turn you're really making (the push of the snow), not just where the skis point
     const vyaw = Math.atan2(-this.vel.x, -this.vel.z);
     this.vyawRate = st === 'ground' && sp > 2 ? damp(this.vyawRate, wrapPi(vyaw - this.vyaw) / Math.max(dt, 1e-4), 12, dt) : damp(this.vyawRate, 0, 6, dt);
@@ -678,6 +759,7 @@ const player = {
       tuck: (st === 'ground' && this.input.tuck && !this.pushing) ? (Game.mode === 'race' ? 0.5 : 1) : 0,
       air: air ? clamp(this.airT * 3, 0, 1) : 0,
       grab: air && tl > 0.16 ? this.grabType : null,   // let go of the grab to spot the landing
+      grabHand: this.grabHand || 1, grabTweak: air && tl > 0.16 ? this.grabTweak || 0 : 0,
       lean: leanT,
       brake: st === 'ground' && this.input.brake ? 1 : 0,
       flail: st === 'crash' ? 1 : 0,

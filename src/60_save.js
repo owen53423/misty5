@@ -17,7 +17,7 @@ function defaultSave() {
     seenShopDay: -1, seenItems: [],
     tokens: 0, codes: [], creator: '', netName: '',
     pass: { season: 1, owned: false, xp: 0, claimed: [], bonus: 0 },
-    settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false, lb: true },
+    settings: { quality: 'auto', music: 0.55, sfx: 0.8, shake: true, fps: false, lb: true, keys: 'shred' },
     updatedAt: 0,
   };
 }
@@ -50,6 +50,7 @@ function sanitizeSave(d) {
     if (['auto', 'low', 'med', 'high'].includes(d.settings.quality)) s.settings.quality = d.settings.quality;
     for (const k of ['music', 'sfx']) if (typeof d.settings[k] === 'number') s.settings[k] = clamp(d.settings[k], 0, 1);
     s.settings.shake = d.settings.shake !== false; s.settings.fps = !!d.settings.fps; s.settings.lb = d.settings.lb !== false;
+    if (d.settings.keys === 'classic') s.settings.keys = 'classic';
   }
   if (typeof d.updatedAt === 'number') s.updatedAt = d.updatedAt;
   return s;

@@ -13,7 +13,7 @@ function applySnapPose(rig, a, c, u, upN, dt) {
   const state = ST_NAME[c[22]] || 'ground';
   alignRigUp(rig, upN, yaw, state === 'ground' ? groundInfo(x, z, _GIL).n : null, dt);
   rig.air.rotation.set(lerp(a[5], c[5], u), lerp(a[6], c[6], u), lerp(a[7], c[7], u));
-  poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11]] || null, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19],
+  poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11] & 7] || null, grabHand: c[11] & 8 ? -1 : 1, grabTweak: c[11] & 16 ? 1 : 0, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19],
     fold: +c[28] || 0, open: +c[29] || 0, lead: +c[30] || 0, absorb: +c[31] || 0, twist: +c[32] || 0 }, dt);
   return { x, y, z, yaw, state };
 }

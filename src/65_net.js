@@ -14,8 +14,10 @@ const NET_HZ = 12, PARTY_MAX = 8;
 const RUN_STATES = ['countdown', 'playing', 'caught', 'results', 'paused'];
 const ST_CODE = { ground: 0, air: 1, grind: 2, crash: 3, idle: 4 };
 const ST_NAME = ['ground', 'air', 'grind', 'crash', 'idle'];
-const NET_GRAB_CODE = { safety: 1, mute: 2, tail: 3, japan: 4, indy: 5 };
-const NET_GRAB_NAME = [null, 'safety', 'mute', 'tail', 'japan', 'indy'];
+// grab code: 1-6 = which grab, +8 = left hand, +16 = tweaked (older clients just show no grab for those)
+const NET_GRAB_CODE = { safety: 1, mute: 2, tail: 3, japan: 4, indy: 5, truck: 6 };
+const NET_GRAB_NAME = [null, 'safety', 'mute', 'tail', 'japan', 'indy', 'truck', null];
+function netGrabCode(p) { const c = NET_GRAB_CODE[p.grabType] || 0; return c ? c + ((p.grabHand || 1) < 0 ? 8 : 0) + ((p.grabTweak || 0) > 0.5 ? 16 : 0) : 0; }
 const r2 = (v) => Math.round(v * 100) / 100;
 
 const Net = {
@@ -218,8 +220,9 @@ const Net = {
   onLocalEnd(r) { if (this.room) this.sendEvent({ k: 'end', dist: Math.round(r.dist), score: Math.round(r.score), elims: r.elims || 0, deaths: r.deaths || 0, b3: r2(r.best3 || 0) }); },
   snapshot() {
     const p = player, r = p.rig, A = r.A, run = Game.run || { dist: 0, score: 0, elims: 0, deaths: 0 };
-    return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(p.drawYaw), r2(r.air.rotation.x), r2(r.air.rotation.y), r2(r.air.rotation.z),
-      r2(A.crouch), r2(A.tuck), r2(A.air), NET_GRAB_CODE[p.grabType] || 0, r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
+    const ar = p.netAir || r.air.rotation;   // a ragdoll is sent as a tumble around the hips
+    return [1, r2(p.pos.x), r2(p.drawY), r2(p.pos.z), r2(p.drawYaw), r2(ar.x), r2(ar.y), r2(ar.z),
+      r2(A.crouch), r2(A.tuck), r2(A.air), netGrabCode(p), r2(A.lean), r2(A.brake), r2(A.flail), r2(A.skiYaw), A.push ? 1 : 0, r2(p.speed),
       p.aimT > 0 ? 1 : 0, r2(p.aimYaw), Math.round(run.dist), Math.round(run.score), ST_CODE[p.state] ?? 0, p.invuln > 0 ? 1 : 0, run.elims || 0, run.deaths || 0, ...Race.netExtra(),
       // 28-32: trick and skid body language (older clients ignore these)
       r2(A.fold), r2(A.open), r2(A.lead), r2(A.absorb), r2(A.twist),
@@ -286,7 +289,7 @@ const Net = {
         if (!pr.upN) pr.upN = new THREE.Vector3(0, 1, 0);
         alignRigUp(rig, pr.upN, yaw, pr.state === 'ground' ? groundInfo(pr.rx, pr.rz, _GIL).n : null, dt);
         rig.air.rotation.set(c[5], c[6], c[7]);
-        poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11]] || null, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19],
+        poseRig(rig, { crouch: c[8], tuck: c[9], air: c[10], grab: NET_GRAB_NAME[c[11] & 7] || null, grabHand: c[11] & 8 ? -1 : 1, grabTweak: c[11] & 16 ? 1 : 0, lean: c[12], brake: c[13], flail: c[14], skiYaw: c[15], push: c[16], speed: c[17], aim: c[18], aimYaw: c[19],
           fold: +c[28] || 0, open: +c[29] || 0, lead: +c[30] || 0, absorb: +c[31] || 0, twist: +c[32] || 0 }, dt);
         pr.visible = pr.state !== 'crash';
         blink = !!c[23] && Math.floor(now * 12) % 2 === 0;

@@ -362,7 +362,8 @@ function poseRig(r, P, dt) {
   A.tuck = damp(A.tuck, P.tuck || 0, 7, dt);
   A.air = damp(A.air, P.air || 0, 8, dt);
   A.grab = damp(A.grab, P.grab ? 1 : 0, 14, dt);
-  if (P.grab) A.grabType = P.grab;
+  if (P.grab) { A.grabType = P.grab; A.grabHand = P.grabHand || 1; }
+  A.tweak = damp(A.tweak || 0, P.grab ? P.grabTweak || 0 : 0, 9, dt);
   A.lean = damp(A.lean, P.lean || 0, 7, dt);
   A.brake = damp(A.brake, P.brake || 0, 8, dt);
   A.flail = damp(A.flail, P.flail || 0, 10, dt);
@@ -386,23 +387,27 @@ function poseRig(r, P, dt) {
   const pelvisZ = lerp(0.04, 0.15, tuck) + cr * 0.05 - gr * 0.02 + ab * 0.05;
   const spinePitch = lerp(0.28, 1.08, tuck) + cr * 0.32 + air * 0.15 + gr * 0.4 + fo * 0.6 + ab * 0.32 - op * 0.22 - (P.idle ? 0.2 : 0);
   r.pelvis.position.set(0, pelvisY, pelvisZ);
-  r.spine.rotation.set(-spinePitch * (1 - A.aim * 0.5), A.aimYaw * A.aim + A.lead * 0.5 + A.twist * 0.85,
+  r.spine.rotation.set(-spinePitch * (1 - A.aim * 0.5), A.aimYaw * A.aim + A.lead * 0.5 + A.twist * 0.85 + (A.tweak || 0) * gr * (A.grabHand || 1) * 0.4,
     -A.lean * 0.35 + Math.sin(r.time * 9) * fl * 0.4 + Math.sin(r.time * 8.5) * wb * 0.2);
   r.neck.rotation.set(spinePitch * 0.75 - 0.08 - fo * 0.25, A.look + A.lead * 0.35 + A.twist * 0.15, 0);
   r.lean.rotation.z = A.lean;
   // legs (IK keeps boots on the skis): knees come up in a tuck, reach down for the landing
-  const footY = RIG.footY + air * 0.22 + gr * 0.16 + fo * 0.3 - re * 0.14 - op * 0.06;
+  const gh = A.grabHand || 1, tw = (A.tweak || 0) * gr, truck = A.grabType === 'truck' ? gr : 0;
+  const footY = RIG.footY + air * 0.22 + gr * 0.16 + fo * 0.3 - re * 0.14 - op * 0.06 + truck * 0.12;
   for (const leg of r.legs) {
     const sd = leg.side;
-    let fz = -air * 0.03, fp = 0;
+    let fz = -air * 0.03 - truck * 0.1, fp = 0;
     if (gr > 0.01) {
-      if (A.grabType === 'tail') fp = 0.45 * gr;
-      if (A.grabType === 'mute' || A.grabType === 'japan') fp = -0.35 * gr;
+      if (A.grabType === 'tail') fp = (0.45 + tw * 0.45) * gr;
+      if (A.grabType === 'mute' || A.grabType === 'japan') fp = (-0.35 - tw * 0.25) * gr;
+      if (A.grabType === 'safety') fp = tw * 0.5 * gr;
+      if (truck) fp = -0.5 * truck;
     }
     if (A.push > 0) fz += Math.sin(r.time * 9 + (sd > 0 ? Math.PI : 0)) * 0.12 * A.push;
     if (fl > 0.01) { fz += Math.sin(r.time * 11 + sd) * 0.3 * fl; fp += Math.sin(r.time * 13 + sd * 2) * 0.8 * fl; }
     solveLeg(leg, pelvisY - 0.03, pelvisZ, footY + (fl > 0.01 ? (Math.sin(r.time * 10 + sd) * 0.15 + 0.15) * fl : 0), fz, fp);
-    leg.hip.rotation.z = sd * (0.03 + gr * 0.05);
+    // a tweak pushes both skis out to one side (and crosses a japan)
+    leg.hip.rotation.z = sd * (0.03 + gr * 0.05) + gh * tw * (A.grabType === 'japan' ? 0.42 : 0.3);
     leg.ski.rotation.y = A.skiYaw * (sd > 0 ? 1 : 1);
   }
   // arms
@@ -416,12 +421,14 @@ function poseRig(r, P, dt) {
     if (gr > 0.01) {
       const t = A.grabType;
       let gp = pitch, go = out, ge = elbow;
-      if (sd > 0 && (t === 'mute' || t === 'safety' || t === 'indy' || t === 'tail')) {
+      // the grabbing hand is A.grabHand (-1 left, 1 right); the other arm goes out for balance
+      if (t === 'truck') { gp = 1.5; go = 0.05; ge = 0.12; }
+      else if (sd === gh && (t === 'mute' || t === 'safety' || t === 'indy' || t === 'tail')) {
         if (t === 'mute') { gp = 1.35; go = -0.35; ge = 0.25; }
-        else if (t === 'safety') { gp = 0.95; go = 0.18; ge = 0.15; }
+        else if (t === 'safety') { gp = 0.95 - tw * 0.2; go = 0.18; ge = 0.15; }
         else if (t === 'indy') { gp = 1.05; go = -0.05; ge = 0.2; }
-        else { gp = -0.55; go = 0.3; ge = 0.1; }
-      } else if (sd < 0 && t === 'japan') { gp = 1.25; go = 0.25; ge = 0.35; }
+        else { gp = -0.55 - tw * 0.3; go = 0.3; ge = 0.1; }
+      } else if (sd === gh && t === 'japan') { gp = 1.25; go = 0.25 + tw * 0.2; ge = 0.35; }
       else { gp = 1.1; go = 1.15; ge = 0.3; }
       pitch = lerp(pitch, gp, gr); out = lerp(out, go, gr); elbow = lerp(elbow, ge, gr);
     }

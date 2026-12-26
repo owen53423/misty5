@@ -22,10 +22,10 @@ const SETTINGS = {
   topSpeed: 46,                 // fastest you can go, metres per second (46 = 166 km/h)
   gravity: 9.81,                // lower = floatier jumps but slower skiing (Earth is 9.81)
   jumpPower: 1,                 // 1 = normal, 1.5 = 50% bigger jumps
-  spinSpeed: 7.6,               // how fast you spin in the air
-  flipSpeed: 6.6,               // how fast you flip in the air
+  spinSpeed: 7.6,               // how fast you can spin in the air (you hold ← → to spin, let go to stop)
+  flipSpeed: 6.6,               // how fast you can flip in the air (hold ↑ ↓)
   edgeGrip: 1,                  // how hard skis hold in a turn: 1 = like real skis, 1.5 = carve tighter before you skid
-  landingHelp: 1,               // how much your skier helps line up landings: 0 = none, 1 = normal, 2 = lots (0 to 2)
+  landingHelp: 1,               // help lining up landings: 0 = none (like Shredsauce), 1 = a little, 2 = lots (0 to 2)
 
   // ---- Blasters ----
   blasterFireRate: 4,           // pistol shots per second while you hold fire (other guns: GUNS in game-items.js)

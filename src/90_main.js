@@ -126,7 +126,7 @@ function randomPreset() { return PRESETS[randomPresetKey()]; }
 //  V variety: the same trick again within your last 8 scores 20% less each time (down to 40%)
 function judgeTrick(t, name, seen) {
   const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
-  const D = Math.min(50, t.spinDeg / 180 * 3.2 + nf * 9 + (t.sw ? 3 : 0) + (grabbed ? 3 + Math.min(2, t.grabT * 2.5) : 0) + (t.cork ? 2 : 0));
+  const D = Math.min(50, t.spinDeg / 180 * 3.2 + nf * 9 + (t.sw ? 3 : 0) + (grabbed ? 3 + Math.min(2, t.grabT * 2.5) + (t.tweaked ? 2 : 0) + (t.grab === 'truck' ? 1 : 0) : 0) + (t.cork ? 2 : 0));
   const A = 25 * (1 - Math.exp(-Math.max(0, t.height || 0) / 5));
   let E = t.result === 'sketchy' ? 4 : t.stomp ? 25 : 19 - Math.min(6, ((t.alignErr || 0) + (t.flipErr || 0)) * 12);
   if (t.hard) E -= 5;
@@ -254,7 +254,7 @@ const Game = {
     const nf = Math.abs(t.flips), grabbed = t.grab && t.grabT > 0.2;
     const isTrick = t.spinDeg >= 180 || nf > 0 || grabbed || t.airT > 1.5;
     if (!isTrick) { if (t.hard) UI.popup('HARD LANDING', '', 'sketchy'); return; }
-    let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw, t.cork);
+    let name = trickName(t.spinDeg, t.flips, grabbed ? t.grab : null, t.sw, t.cork, t.tweaked);
     if (!name) name = t.airT > 2.4 ? 'MASSIVE AIR' : 'BIG AIR';
     const misty5 = t.flips === 1 && t.spinDeg === 540;
     let pts = 100 * (t.spinDeg / 180) + 450 * nf + (grabbed ? 150 + Math.round(t.grabT * 300) : 0) + Math.round(Math.max(0, t.airT - 0.6) * 120);
@@ -270,12 +270,7 @@ const Game = {
     if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
     if (J.score > r.bestJudge) { r.bestJudge = J.score; r.bestJudgeName = name; }
     Replay.onTrick(name, J.score, t.airT);
-    if (this.mode === 'trick') {
-      const before = r.best3;
-      r.trickScores.push(J.score); r.trickScores.sort((a, b) => b - a); r.trickScores.length = Math.min(3, r.trickScores.length);
-      r.best3 = Math.round(r.trickScores.reduce((a, b) => a + b, 0) * 10) / 10;
-      if (r.best3 > before) setTimeout(() => { if (this.state === 'playing') UI.popup('BEST 3: ' + r.best3.toFixed(1), r.trickScores.map((x) => x.toFixed(1)).join(' + '), 'info'); }, 700);
-    }
+    if (this.mode === 'trick') this.addTrickScore(J.score);
     if (t.flips < 0) r.backflips += nf; else if (t.flips > 0) r.frontflips += nf;
     if (t.spinDeg >= 720) r.bigspin++;
     if (grabbed) r.grabs++;
@@ -302,19 +297,37 @@ const Game = {
     r.score += gain; r.tricks++;
     if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
     // the judges score rails too (up to 75, so the biggest airs still win): length, style, a kink or rainbow
-    const style = /SWITCH-UP/.test(name) ? 14 : /BOARDSLIDE|LIPSLIDE/.test(name) ? 9 : 0, shape = /KINK|RAINBOW|DOWN RAIL|UP BOX/.test(name) ? 8 : 0;
+    const style = (/SWITCH-UP/.test(name) ? 14 : /BOARDSLIDE|LIPSLIDE/.test(name) ? 9 : 0) + (/PRESS/.test(name) ? 6 : 0), shape = /KINK|RAINBOW|DOWN RAIL|UP BOX/.test(name) ? 8 : 0;
     const n = r.judged.filter((x) => x === name).length, V = Math.max(0, 1 - 0.2 * n);
     r.judged.push(name); if (r.judged.length > 8) r.judged.shift();
     const J = Math.round(Math.min(75, 18 + Math.min(30, dist * 1.6) + style + shape) * Math.max(0.4, V) * 10) / 10;
-    if (this.mode === 'trick') {
-      const before = r.best3;
-      r.trickScores.push(J); r.trickScores.sort((a, b) => b - a); r.trickScores.length = Math.min(3, r.trickScores.length);
-      r.best3 = Math.round(r.trickScores.reduce((a, b) => a + b, 0) * 10) / 10;
-      if (r.best3 > before) setTimeout(() => { if (this.state === 'playing') UI.popup('BEST 3: ' + r.best3.toFixed(1), r.trickScores.map((x) => x.toFixed(1)).join(' + '), 'info'); }, 700);
-    }
+    if (this.mode === 'trick') this.addTrickScore(J);
     UI.popup(name, Math.round(dist) + ' M · JUDGES ' + J.toFixed(1) + ' · +' + fmt(gain) + (r.combo > 1 ? '  ×' + r.combo : ''));
     AudioSys.play('trick', 1);
     this.liveChallenges();
+  },
+  // a butter spun round on the snow (from player.endButter)
+  onButter(deg, nose) {
+    const r = this.run; if (!r || this.state !== 'playing') return;
+    const name = (nose ? 'NOSE' : 'TAIL') + ' BUTTER ' + (SHORT_SPIN[deg] || deg);
+    this.addCombo();
+    const gain = (150 + Math.round(deg / 180) * 120) * r.combo;
+    r.score += gain; r.tricks++;
+    if (gain > r.bestPts) { r.bestPts = gain; r.bestTrick = name; }
+    const n = r.judged.filter((x) => x === name).length;
+    r.judged.push(name); if (r.judged.length > 8) r.judged.shift();
+    const J = Math.round(Math.min(60, 18 + deg / 180 * 10 + (deg >= 360 ? 6 : 0)) * Math.max(0.4, 1 - 0.2 * n) * 10) / 10;
+    if (this.mode === 'trick') this.addTrickScore(J);
+    UI.popup(name, 'JUDGES ' + J.toFixed(1) + ' · +' + fmt(gain) + (r.combo > 1 ? '  ×' + r.combo : ''));
+    AudioSys.play('trick', 1);
+    this.liveChallenges();
+  },
+  // Trick Battle: keep the best 3 judged scores
+  addTrickScore(J) {
+    const r = this.run, before = r.best3;
+    r.trickScores.push(J); r.trickScores.sort((a, b) => b - a); r.trickScores.length = Math.min(3, r.trickScores.length);
+    r.best3 = Math.round(r.trickScores.reduce((a, b) => a + b, 0) * 10) / 10;
+    if (r.best3 > before) setTimeout(() => { if (this.state === 'playing') UI.popup('BEST 3: ' + r.best3.toFixed(1), r.trickScores.map((x) => x.toFixed(1)).join(' + '), 'info'); }, 700);
   },
   onGrindTick(m) { const r = this.run; if (!r) return; r.grind += m; r.comboT = Math.max(r.comboT, 1.2); },
   onCrash(reason) {
@@ -827,7 +840,7 @@ async function boot() {
   }
   window.__misty = { Game, player, world, yeti, UI, Preview, getSave: () => save, getQ: () => Q, renderer, camera, segCache, FX, Input,
     items: ITEMS, itemPrice, shopFor, applyEquip, ITEM, BLAST, Bots, GUNS, battleBoard, Admin, ADMINS, FX, Net, PassSys, PASS, applyMap, MAPS, SETTINGS, redeemCode, getMap: () => MAP, Account,
-    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName, pipeEnv, pipeH, PIPE, getSeg, featureH, groundH, profileDrop, profileGrade, Replay, judgeTrick,
+    Race, trackPos, padAt, curRide, rideStatsOf, myEquip, Leaderboard, isGenName, pipeEnv, pipeH, PIPE, getSeg, featureH, groundH, profileDrop, profileGrade, Replay, judgeTrick, Ragdoll,
     buildRig, poseRig, scene, Cam, setPresetByName: (n) => applyPreset(PRESETS[n]), lakeObj: () => lake,
     setPR: (x) => { dynPR = x; renderer.setPixelRatio(Q.pr * dynPR); },
     setLobby: (s, lat, ang) => { setLobby(s, lat, ang); player.pos.copy(lobbySpot); }, cx, trailDir, terrainH, groundH, zoneTypeOf, runHW, getSeg, forNearColliders,
